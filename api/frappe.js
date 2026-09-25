@@ -79,6 +79,12 @@ export default async function handler(req, res) {
       }
 
       verifiedSession = validatePayload.message;
+      if (method === "tms.api.auth.validate_portal_session") {
+        res.setHeader("Access-Control-Allow-Origin", "*");
+        res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Frappe-Authorization, X-Requested-With, X-Portal-Token");
+        return res.status(200).json({ message: verifiedSession });
+      }
       const payment = verifiedSession.subscription?.payment;
       if (payment?.blocked && !blockedAccountAllowedMethods.has(method)) {
         return res.status(402).json({

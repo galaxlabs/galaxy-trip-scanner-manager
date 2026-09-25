@@ -65,6 +65,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const portalToken = localStorage.getItem('frappe_portal_token');
       if (stored && portalToken) {
         const parsed = JSON.parse(stored);
+        const session = await FrappeClient.validatePortalSession();
+        if (!session?.user) {
+          FrappeClient.clearStoredSession();
+          setUser(null);
+          return;
+        }
         setUser({
           user: parsed.username || parsed.name,
           username: parsed.username || parsed.name,
@@ -74,11 +80,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           roles: parsed.roles || [],
         });
       } else {
-        localStorage.removeItem('frappe_user');
-        localStorage.removeItem('frappe_portal_token');
+        FrappeClient.clearStoredSession();
         setUser(null);
       }
     } catch {
+      FrappeClient.clearStoredSession();
       setUser(null);
     } finally {
       setLoading(false);
@@ -86,15 +92,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const handleAuthExpired = () => {
+      FrappeClient.clearStoredSession();
+      setUser(null);
+    };
+    window.addEventListener('frappe-auth-expired', handleAuthExpired);
     const stored = localStorage.getItem('frappe_user');
     const portalToken = localStorage.getItem('frappe_portal_token');
     if (stored && portalToken) {
       refresh();
     } else {
-      localStorage.removeItem('frappe_user');
-      localStorage.removeItem('frappe_portal_token');
+      FrappeClient.clearStoredSession();
       setLoading(false);
     }
+    return () => window.removeEventListener('frappe-auth-expired', handleAuthExpired);
   }, [refresh]);
 
   const login = useCallback(async (username: string, password: string) => {

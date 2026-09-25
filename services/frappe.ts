@@ -21,6 +21,11 @@ function isTimestampMismatch(error: unknown): boolean {
 }
 
 export class FrappeClient {
+  static clearStoredSession() {
+    localStorage.removeItem("frappe_user");
+    localStorage.removeItem("frappe_portal_token");
+  }
+
   static async fetch(method: string, params: any = {}, options: RequestInit = {}) {
   const reqMethod = (options.method || "GET").toUpperCase();
 
@@ -108,6 +113,12 @@ export class FrappeClient {
       msg = "Invalid username or password";
     }
 
+    if (response.status === 401 && (String(msg).includes("Portal login required") || String(msg).includes("Invalid portal session") || String(rawText).includes("Portal login required") || String(rawText).includes("Invalid portal session"))) {
+      FrappeClient.clearStoredSession();
+      window.dispatchEvent(new CustomEvent("frappe-auth-expired"));
+      throw new Error("Please login again");
+    }
+
     // ✅ attach raw server response for debugging
     const debug = rawText?.slice(0, 4000); // limit size
     console.error("FRAPPE ERROR RAW:", debug);
@@ -134,8 +145,7 @@ export class FrappeClient {
   }
 
   static async logout() {
-    localStorage.removeItem("frappe_user");
-    localStorage.removeItem("frappe_portal_token");
+    FrappeClient.clearStoredSession();
   }
 
   static isLoggedIn(): boolean {
@@ -302,6 +312,11 @@ export class FrappeClient {
 
   static async getPaymentStatus() {
     const res = await this.fetch("tms.api.subscription.get_payment_status", {}, { method: "POST" });
+    return res.message;
+  }
+
+  static async validatePortalSession() {
+    const res = await this.fetch("tms.api.auth.validate_portal_session", {}, { method: "POST" });
     return res.message;
   }
 
