@@ -18,6 +18,10 @@ function toFileProxyUrl(rawValue, baseUrl) {
     return `/api/file?path=${encodeURIComponent(value)}`;
   }
 
+  if (value.startsWith("/assets/") || value.startsWith("/website_script.js")) {
+    return new URL(value, baseUrl).toString();
+  }
+
   try {
     const parsed = new URL(value, baseUrl);
     const base = new URL(baseUrl);
@@ -40,6 +44,36 @@ function rewriteAssetLinks(html, baseUrl) {
     if (rewritten === value) return match;
     return `${attr}="${rewritten}"`;
   });
+}
+
+function injectPrintCleanupCss(html) {
+  const css = `
+    <style>
+      .action-banner,
+      .print-hide,
+      [href*="download_pdf"],
+      [onclick*="window.print"] {
+        display: none !important;
+      }
+      @media print {
+        .action-banner,
+        .print-hide,
+        [href*="download_pdf"],
+        [onclick*="window.print"] {
+          display: none !important;
+        }
+        body {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+      }
+    </style>`;
+
+  if (html.includes("</head>")) {
+    return html.replace("</head>", `${css}\n</head>`);
+  }
+
+  return `${css}${html}`;
 }
 
 function isTripInvoiceReceiptFormat(format) {
@@ -152,7 +186,7 @@ export default async function handler(req, res) {
     });
 
     const html = await frappeRes.text();
-    const patchedHtml = rewriteAssetLinks(html, BASE_URL);
+    const patchedHtml = injectPrintCleanupCss(rewriteAssetLinks(html, BASE_URL));
 
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET,OPTIONS");

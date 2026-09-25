@@ -156,11 +156,15 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditTrip, lang }) 
     }
   };
 
-  const handlePrintTrip = (e: React.MouseEvent, trip: Trip) => {
+  const handlePrintTrip = async (e: React.MouseEvent, trip: Trip) => {
     e.stopPropagation();
     if (!trip.name) return;
     setActiveMenu(null);
-    window.open(FrappeClient.getPrintUrl('Trip', trip.name, 'Trip'), '_blank');
+    try {
+      await FrappeClient.printDoc('Trip', trip.name, 'Trip');
+    } catch (err: any) {
+      setError(err?.message || 'Failed to print trip');
+    }
   };
 
   const handlePrintInvoice = (e: React.MouseEvent, trip: Trip) => {

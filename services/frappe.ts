@@ -349,4 +349,75 @@ export class FrappeClient {
     url.searchParams.set("no_letterhead", "0");
     return url.toString();
   }
+
+  static async printDoc(doctype: string, name: string, format?: string) {
+    const response = await fetch(this.getPrintUrl(doctype, name, format), {
+      method: "GET",
+      credentials: "same-origin",
+    });
+
+    if (!response.ok) {
+      throw new Error(`Print failed: HTTP ${response.status}`);
+    }
+
+    const html = await response.text();
+    const frame = document.createElement("iframe");
+    frame.style.position = "fixed";
+    frame.style.right = "0";
+    frame.style.bottom = "0";
+    frame.style.width = "0";
+    frame.style.height = "0";
+    frame.style.border = "0";
+    frame.setAttribute("aria-hidden", "true");
+    document.body.appendChild(frame);
+
+    const printDoc = frame.contentDocument || frame.contentWindow?.document;
+    if (!printDoc || !frame.contentWindow) {
+      frame.remove();
+      throw new Error("Print window is not available");
+    }
+
+    printDoc.open();
+    printDoc.write(html);
+    printDoc.close();
+    printDoc.title = name;
+
+    await new Promise<void>((resolve) => {
+      const finish = () => resolve();
+      if (printDoc.readyState === "complete") {
+        finish();
+        return;
+      }
+      frame.addEventListener("load", finish, { once: true });
+      window.setTimeout(finish, 2000);
+    });
+
+    await Promise.all(
+      Array.from(printDoc.images).map((image) => {
+        if (image.complete && image.naturalWidth > 0) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          image.addEventListener("load", () => resolve(), { once: true });
+          image.addEventListener("error", () => resolve(), { once: true });
+          window.setTimeout(() => resolve(), 3000);
+        });
+      })
+    );
+
+    if (printDoc.fonts?.ready) {
+      await Promise.race([printDoc.fonts.ready, new Promise((resolve) => window.setTimeout(resolve, 2000))]);
+    }
+
+    const previousTitle = document.title;
+    document.title = name;
+
+    const cleanup = () => {
+      document.title = previousTitle;
+      window.setTimeout(() => frame.remove(), 500);
+    };
+
+    frame.contentWindow.addEventListener("afterprint", cleanup, { once: true });
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    window.setTimeout(cleanup, 3000);
+  }
 }

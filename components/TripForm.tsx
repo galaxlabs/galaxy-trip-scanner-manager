@@ -511,9 +511,13 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
     window.open(FrappeClient.getPrintUrl('Trip Invoice', tripInvoice.name, 'Trip Invoice POS'), '_blank');
   };
 
-  const printTripSheet = () => {
+  const printTripSheet = async () => {
     if (!formData.name) return showToast(t.savePrintErr, "error");
-    window.open(FrappeClient.getPrintUrl('Trip', formData.name, 'Trip'), '_blank');
+    try {
+      await FrappeClient.printDoc('Trip', formData.name, 'Trip');
+    } catch (err: any) {
+      showToast(err?.message || "Failed to print trip", "error");
+    }
   };
 
   const createTripInvoice = async () => {
