@@ -189,9 +189,10 @@ export default function SubscriptionAdminPage() {
     }
   };
 
-  const targetMonthLabel = (mode: 'arrears' | 'advance') => {
-    const now = new Date();
-    const target = new Date(now.getFullYear(), now.getMonth() + (mode === 'advance' ? 1 : -1), 1);
+  const targetMonthLabel = (row: SubscriptionRow, mode: 'arrears' | 'advance') => {
+    const baseYear = Number(row.year || new Date().getFullYear());
+    const baseMonthIndex = Number(row.month || new Date().getMonth() + 1) - 1;
+    const target = new Date(baseYear, baseMonthIndex + (mode === 'advance' ? 1 : -1), 1);
     return target.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   };
 
@@ -240,11 +241,11 @@ export default function SubscriptionAdminPage() {
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-slate-400">Set Payment Period</p>
             <h3 className="mt-1 text-xl font-black text-slate-950">{allocationDialog.mode === 'arrears' ? 'Previous Month Only' : 'Coming Month Only'}</h3>
             <p className="mt-2 text-xs font-bold text-slate-500">
-              This action will assign {allocationDialog.row.staff || allocationDialog.row.user} to {targetMonthLabel(allocationDialog.mode)}.
+              This action will assign {allocationDialog.row.staff || allocationDialog.row.user} to {targetMonthLabel(allocationDialog.row, allocationDialog.mode)}.
             </p>
             <div className="mt-4 rounded-3xl bg-slate-50 p-4">
               <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Allowed Calendar Option</p>
-              <p className="mt-1 text-lg font-black text-slate-900">{targetMonthLabel(allocationDialog.mode)}</p>
+              <p className="mt-1 text-lg font-black text-slate-900">{targetMonthLabel(allocationDialog.row, allocationDialog.mode)}</p>
               <p className="mt-1 text-[10px] font-bold text-slate-500">
                 {allocationDialog.mode === 'arrears' ? 'Use this for after-service payment for the past month.' : 'Use this for advance payment for the coming month.'}
               </p>
