@@ -340,6 +340,35 @@ export class FrappeClient {
     return res.message;
   }
 
+  static async setSubscriptionBillingModel(billingModel: "advance" | "arrears") {
+    const res = await this.fetch("tms.api.subscription.set_billing_model", {
+      billing_model: billingModel,
+    }, { method: "POST" });
+    return res.message;
+  }
+
+  static async listPaymentReceipts(status: "Receipt Uploaded" | "All" = "Receipt Uploaded") {
+    const res = await this.fetch("tms.api.subscription.list_payment_receipts", { status }, { method: "POST" });
+    return res.message;
+  }
+
+  static async approvePaymentReceipt(subscription: string, amountPaid?: number, adminNote: string = "") {
+    const res = await this.fetch("tms.api.subscription.approve_payment_receipt", {
+      subscription,
+      amount_paid: amountPaid,
+      admin_note: adminNote,
+    }, { method: "POST" });
+    return res.message;
+  }
+
+  static async rejectPaymentReceipt(subscription: string, adminNote: string = "") {
+    const res = await this.fetch("tms.api.subscription.reject_payment_receipt", {
+      subscription,
+      admin_note: adminNote,
+    }, { method: "POST" });
+    return res.message;
+  }
+
   static getPrintUrl(doctype: string, name: string, format?: string) {
     const fmt = format || doctype;
     const url = new URL("/api/print", window.location.origin);
