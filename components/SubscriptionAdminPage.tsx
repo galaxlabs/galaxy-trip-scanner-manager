@@ -23,6 +23,16 @@ interface SubscriptionRow {
   receipt?: string;
   receipt_uploaded_on?: string;
   receipt_note?: string;
+  receipt_ai_status?: string;
+  receipt_ai_match_status?: string;
+  receipt_ai_payment_date?: string;
+  receipt_ai_payer_name?: string;
+  receipt_ai_account_no?: string;
+  receipt_ai_bank_name?: string;
+  receipt_ai_payment_method?: string;
+  receipt_ai_amount?: number;
+  receipt_ai_reference?: string;
+  receipt_auto_approved?: number;
   approved_by?: string;
   approved_on?: string;
   admin_note?: string;
@@ -117,6 +127,19 @@ export default function SubscriptionAdminPage() {
     }
   };
 
+  const runAiRead = async (row: SubscriptionRow) => {
+    setActionLoading(`ai:${row.name}`);
+    setError('');
+    try {
+      await FrappeClient.extractPaymentReceipt(row.name);
+      await load();
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const totals = rows.reduce(
     (acc, row) => {
       acc.due += Number(row.amount_due || 0);
@@ -131,7 +154,7 @@ export default function SubscriptionAdminPage() {
       <section className="rounded-[2rem] bg-slate-950 p-5 text-white shadow-xl">
         <p className="text-[10px] font-black uppercase tracking-[0.22em] text-white/45">Administrator Window</p>
         <h2 className="mt-1 text-2xl font-black tracking-tight">Subscription Handling</h2>
-        <p className="mt-2 text-xs font-bold text-white/60">Manage billing mode, uploaded receipts, dues, paid status, and rejections without opening Frappe Desk.</p>
+        <p className="mt-2 text-xs font-bold text-white/60">Manage billing mode, uploaded receipts, AI receipt reading, dues, paid status, and rejections without opening Frappe Desk.</p>
         <div className="mt-4 rounded-3xl bg-white/10 p-4">
           <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Current Model</p>
           <p className="mt-1 text-lg font-black">{billingLabel}</p>
@@ -206,6 +229,26 @@ export default function SubscriptionAdminPage() {
                   </div>
                 </div>
 
+                {(row.receipt_ai_status || row.receipt_ai_payer_name || row.receipt_ai_account_no || row.receipt_ai_amount || row.receipt_ai_match_status) && (
+                  <div className="mt-3 rounded-2xl bg-blue-50 p-3 text-[11px] font-bold text-blue-950">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-blue-500">AI Receipt Read</p>
+                      <span className="rounded-full bg-blue-700 px-2 py-1 text-[8px] font-black uppercase text-white">{row.receipt_ai_status || 'Pending'}</span>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <p>Payer: {row.receipt_ai_payer_name || '-'}</p>
+                      <p>Date: {row.receipt_ai_payment_date || '-'}</p>
+                      <p>Amount: {row.receipt_ai_amount ? `SAR ${Number(row.receipt_ai_amount).toFixed(2)}` : '-'}</p>
+                      <p>Method: {row.receipt_ai_payment_method || '-'}</p>
+                      <p className="col-span-2">Account: {row.receipt_ai_account_no || '-'}</p>
+                      <p className="col-span-2">Bank: {row.receipt_ai_bank_name || '-'}</p>
+                      <p className="col-span-2">Ref: {row.receipt_ai_reference || '-'}</p>
+                    </div>
+                    {row.receipt_ai_match_status && <p className="mt-2 text-blue-700">Validation: {row.receipt_ai_match_status}</p>}
+                    {row.receipt_auto_approved ? <p className="mt-2 text-emerald-700">Auto-approved from whitelisted payment account.</p> : null}
+                  </div>
+                )}
+
                 {(row.receipt_note || row.admin_note) && (
                   <div className="mt-3 rounded-2xl bg-amber-50 p-3 text-[11px] font-bold text-amber-900">
                     {row.receipt_note && <p>Receipt: {row.receipt_note}</p>}
@@ -213,12 +256,15 @@ export default function SubscriptionAdminPage() {
                   </div>
                 )}
 
-                <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2">
                   {row.receipt ? (
                     <a href={receiptUrl(row.receipt)} target="_blank" rel="noreferrer" className="rounded-2xl bg-slate-100 px-3 py-3 text-center text-[10px] font-black uppercase text-slate-700">Receipt</a>
                   ) : (
                     <span className="rounded-2xl bg-slate-50 px-3 py-3 text-center text-[10px] font-black uppercase text-slate-300">No Receipt</span>
                   )}
+                  <button type="button" onClick={() => runAiRead(row)} disabled={busy || !row.receipt} className="rounded-2xl bg-blue-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">Run AI Read</button>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => markPaid(row)} disabled={busy || row.status === 'Paid'} className="rounded-2xl bg-emerald-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">Mark Paid</button>
                   <button type="button" onClick={() => reject(row)} disabled={busy || row.status === 'Rejected'} className="rounded-2xl bg-red-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">Reject</button>
                 </div>

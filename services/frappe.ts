@@ -369,6 +369,13 @@ export class FrappeClient {
     return res.message;
   }
 
+  static async extractPaymentReceipt(subscription: string) {
+    const res = await this.fetch("tms.api.subscription.extract_payment_receipt", {
+      subscription,
+    }, { method: "POST" });
+    return res.message;
+  }
+
   static getPrintUrl(doctype: string, name: string, format?: string) {
     const fmt = format || doctype;
     const url = new URL("/api/print", window.location.origin);
