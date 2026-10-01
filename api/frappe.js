@@ -30,6 +30,7 @@ export default async function handler(req, res) {
       "tms.api.subscription.approve_payment_receipt",
       "tms.api.subscription.reject_payment_receipt",
       "tms.api.subscription.extract_payment_receipt",
+      "tms.api.subscription.allocate_subscription_period",
     ]);
 
     const headers = {

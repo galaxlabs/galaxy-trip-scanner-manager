@@ -183,6 +183,19 @@ export default function SubscriptionAdminPage() {
     }
   };
 
+  const allocatePeriod = async (row: SubscriptionRow, mode: 'arrears' | 'advance' | 'current') => {
+    setActionLoading(`allocate:${row.name}`);
+    setError('');
+    try {
+      await FrappeClient.allocateSubscriptionPeriod(row.name, mode);
+      await load();
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const totals = rows.reduce(
     (acc, row) => {
       acc.due += Number(row.amount_due || 0);
@@ -304,6 +317,11 @@ export default function SubscriptionAdminPage() {
                     {row.admin_note && <p>Admin: {row.admin_note}</p>}
                   </div>
                 )}
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => allocatePeriod(row, 'arrears')} disabled={busy} className="rounded-2xl bg-amber-100 px-3 py-3 text-[10px] font-black uppercase text-amber-900 disabled:opacity-45">Set Previous Month</button>
+                  <button type="button" onClick={() => allocatePeriod(row, 'advance')} disabled={busy} className="rounded-2xl bg-cyan-100 px-3 py-3 text-[10px] font-black uppercase text-cyan-900 disabled:opacity-45">Set Next Month</button>
+                </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {row.receipt ? (

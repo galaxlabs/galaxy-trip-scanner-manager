@@ -392,6 +392,14 @@ export class FrappeClient {
     return res.message;
   }
 
+  static async allocateSubscriptionPeriod(subscription: string, allocationMode: "arrears" | "advance" | "current") {
+    const res = await this.fetch("tms.api.subscription.allocate_subscription_period", {
+      subscription,
+      allocation_mode: allocationMode,
+    }, { method: "POST" });
+    return res.message;
+  }
+
   static getPrintUrl(doctype: string, name: string, format?: string) {
     const fmt = format || doctype;
     const url = new URL("/api/print", window.location.origin);
