@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
 
 interface PaymentStatus {
@@ -62,9 +62,11 @@ export default function PaymentStatusGate({ status, onStatusChange, blockedOnly 
   const [receipts, setReceipts] = useState<PaymentReceipt[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminNote, setAdminNote] = useState('');
+  const [showReceiptList, setShowReceiptList] = useState(false);
 
   const loadReceipts = async () => {
     if (!status?.is_subscription_admin) return;
+    setShowReceiptList(true);
     setAdminLoading(true);
     setError('');
     try {
@@ -75,10 +77,6 @@ export default function PaymentStatusGate({ status, onStatusChange, blockedOnly 
       setAdminLoading(false);
     }
   };
-
-  useEffect(() => {
-    loadReceipts();
-  }, [status?.is_subscription_admin]);
 
   if (!status) return null;
 
@@ -210,26 +208,33 @@ export default function PaymentStatusGate({ status, onStatusChange, blockedOnly 
               <button type="button" onClick={() => switchBillingModel('arrears')} disabled={adminLoading || status.billing_model === 'arrears'} className="rounded-2xl bg-emerald-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">After Service</button>
             </div>
             <textarea value={adminNote} onChange={(e) => setAdminNote(e.target.value)} placeholder="Admin approval/rejection note" className="mt-3 w-full rounded-2xl border border-slate-200 bg-white p-3 text-xs font-bold outline-none" rows={2} />
-            <div className="mt-3 space-y-2">
-              {receipts.length === 0 && <p className="rounded-2xl bg-slate-50 p-3 text-[11px] font-bold text-slate-500">No uploaded receipts waiting for approval.</p>}
-              {receipts.map((receipt) => (
-                <div key={receipt.name} className="rounded-2xl border border-slate-100 bg-slate-50 p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-black text-slate-900">{receipt.name}</p>
-                      <p className="text-[10px] font-bold text-slate-500">{receipt.user} · {receipt.company || 'No Company'} · {receipt.month}/{receipt.year}</p>
-                      <p className="text-[10px] font-black text-slate-700">{receipt.currency || 'SAR'} {Number(receipt.amount_due || 0).toFixed(2)}</p>
-                      {receipt.receipt_note && <p className="mt-1 text-[10px] font-bold text-slate-500">{receipt.receipt_note}</p>}
-                    </div>
-                    {receipt.receipt && <a href={receiptUrl(receipt.receipt)} target="_blank" rel="noreferrer" className="rounded-xl bg-white px-3 py-2 text-[10px] font-black uppercase text-slate-700">View</a>}
-                  </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => approveReceipt(receipt)} disabled={adminLoading} className="rounded-xl bg-emerald-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-50">Mark Paid</button>
-                    <button type="button" onClick={() => rejectReceipt(receipt)} disabled={adminLoading} className="rounded-xl bg-red-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-50">Reject</button>
-                  </div>
-                </div>
-              ))}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" onClick={loadReceipts} disabled={adminLoading} className="rounded-2xl bg-blue-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-50">List Uploaded Receipts</button>
+              <button type="button" onClick={() => setShowReceiptList(false)} disabled={adminLoading || !showReceiptList} className="rounded-2xl bg-slate-100 px-3 py-3 text-[10px] font-black uppercase text-slate-700 disabled:opacity-45">Hide Receipt List</button>
             </div>
+            {showReceiptList && (
+              <div className="mt-3 space-y-2">
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Uploaded receipts waiting for confirmation</p>
+                {receipts.length === 0 && <p className="rounded-2xl bg-slate-50 p-3 text-[11px] font-bold text-slate-500">No uploaded receipts waiting for approval.</p>}
+                {receipts.map((receipt) => (
+                  <div key={receipt.name} className="rounded-2xl border border-slate-100 bg-slate-50 p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-black text-slate-900">{receipt.name}</p>
+                        <p className="text-[10px] font-bold text-slate-500">{receipt.user} · {receipt.company || 'No Company'} · {receipt.month}/{receipt.year}</p>
+                        <p className="text-[10px] font-black text-slate-700">{receipt.currency || 'SAR'} {Number(receipt.amount_due || 0).toFixed(2)}</p>
+                        {receipt.receipt_note && <p className="mt-1 text-[10px] font-bold text-slate-500">{receipt.receipt_note}</p>}
+                      </div>
+                      {receipt.receipt && <a href={receiptUrl(receipt.receipt)} target="_blank" rel="noreferrer" className="rounded-xl bg-white px-3 py-2 text-[10px] font-black uppercase text-slate-700">View Receipt</a>}
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => approveReceipt(receipt)} disabled={adminLoading} className="rounded-xl bg-emerald-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-50">Mark Paid</button>
+                      <button type="button" onClick={() => rejectReceipt(receipt)} disabled={adminLoading} className="rounded-xl bg-red-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-50">Reject</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
         <div className="w-full rounded-2xl bg-emerald-700 px-4 py-4 text-left text-white">
