@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
 
 type BillingModel = 'advance' | 'arrears';
-type StatusFilter = 'Receipt Uploaded' | 'Paid' | 'Rejected' | 'All';
+type StatusFilter = 'Receipt Uploaded' | 'Pending' | 'Paid' | 'Rejected' | 'All';
 
 interface SubscriptionRow {
   name: string;
@@ -40,6 +40,7 @@ interface SubscriptionRow {
 
 const statusOptions: Array<{ value: StatusFilter; label: string }> = [
   { value: 'Receipt Uploaded', label: 'Action Required' },
+  { value: 'Pending', label: 'Pending Dues' },
   { value: 'Paid', label: 'Paid' },
   { value: 'Rejected', label: 'Rejected' },
   { value: 'All', label: 'All Records' },
@@ -54,6 +55,7 @@ function receiptUrl(receipt?: string) {
 }
 
 export default function SubscriptionAdminPage() {
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const [billingModel, setBillingModel] = useState<BillingModel>('arrears');
   const [billingLabel, setBillingLabel] = useState('After Service Payment');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('Receipt Uploaded');
@@ -62,6 +64,7 @@ export default function SubscriptionAdminPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [adminNote, setAdminNote] = useState('');
   const [error, setError] = useState('');
+  const [uploadTarget, setUploadTarget] = useState<SubscriptionRow | null>(null);
 
   const load = async (filter = statusFilter) => {
     setLoading(true);
@@ -157,6 +160,29 @@ export default function SubscriptionAdminPage() {
     }
   };
 
+  const startAdminUpload = (row: SubscriptionRow) => {
+    setUploadTarget(row);
+    setError('');
+    uploadInputRef.current?.click();
+  };
+
+  const handleAdminUpload = async (file?: File) => {
+    if (!file || !uploadTarget) return;
+    setActionLoading(`upload:${uploadTarget.name}`);
+    setError('');
+    try {
+      await FrappeClient.adminUploadPaymentReceipt(uploadTarget.name, file, adminNote || 'Receipt uploaded by Administrator.');
+      setAdminNote('');
+      setUploadTarget(null);
+      await changeFilter('Receipt Uploaded');
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setActionLoading(null);
+      if (uploadInputRef.current) uploadInputRef.current.value = '';
+    }
+  };
+
   const totals = rows.reduce(
     (acc, row) => {
       acc.due += Number(row.amount_due || 0);
@@ -198,7 +224,7 @@ export default function SubscriptionAdminPage() {
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-slate-400">Subscriptions</p>
             <h3 className="text-lg font-black text-slate-900">Pending Action Queue</h3>
-            <p className="mt-1 text-[10px] font-bold text-slate-400">Action appears only after a receipt is uploaded. Confirm payment, then mark paid.</p>
+            <p className="mt-1 text-[10px] font-bold text-slate-400">Action appears after a receipt is uploaded. Use Pending Dues only to upload a receipt for a driver.</p>
           </div>
           <button type="button" onClick={() => load()} disabled={loading} className="rounded-2xl bg-slate-100 px-3 py-2 text-[10px] font-black uppercase text-slate-600 disabled:opacity-50">Refresh</button>
         </div>
@@ -209,7 +235,8 @@ export default function SubscriptionAdminPage() {
           ))}
         </div>
 
-        <textarea value={adminNote} onChange={(e) => setAdminNote(e.target.value)} placeholder="Admin note after payment confirmation" rows={2} className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs font-bold outline-none" />
+        <textarea value={adminNote} onChange={(e) => setAdminNote(e.target.value)} placeholder="Admin note for upload / payment confirmation" rows={2} className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs font-bold outline-none" />
+        <input ref={uploadInputRef} type="file" accept="image/*,.pdf,application/pdf" className="hidden" onChange={(e) => handleAdminUpload(e.target.files?.[0])} />
 
         {error && <p className="rounded-2xl bg-red-50 p-3 text-xs font-bold text-red-700">{error}</p>}
       </section>
@@ -221,13 +248,14 @@ export default function SubscriptionAdminPage() {
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-[2rem] bg-slate-50 p-8 text-center text-xs font-bold text-slate-500">
-          {statusFilter === 'Receipt Uploaded' ? 'No uploaded receipts waiting for administrator action.' : 'No subscription records found for this filter.'}
+          {statusFilter === 'Receipt Uploaded' ? 'No uploaded receipts waiting for administrator action.' : statusFilter === 'Pending' ? 'No pending dues found for receipt upload.' : 'No subscription records found for this filter.'}
         </div>
       ) : (
         <section className="space-y-3">
           {rows.map((row) => {
             const busy = actionLoading?.endsWith(row.name);
             const canTakePaymentAction = Boolean(row.receipt && row.status === 'Receipt Uploaded');
+            const canUploadReceipt = Boolean(!row.receipt && row.status === 'Pending');
             return (
               <article key={row.name} className="rounded-[2rem] border border-slate-100 bg-white p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
@@ -283,7 +311,11 @@ export default function SubscriptionAdminPage() {
                   ) : (
                     <span className="rounded-2xl bg-slate-50 px-3 py-3 text-center text-[10px] font-black uppercase text-slate-300">No Receipt</span>
                   )}
-                  <button type="button" onClick={() => runAiRead(row)} disabled={busy || !canTakePaymentAction} className="rounded-2xl bg-blue-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">Run AI Read</button>
+                  {canUploadReceipt ? (
+                    <button type="button" onClick={() => startAdminUpload(row)} disabled={busy} className="rounded-2xl bg-blue-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">Upload Receipt</button>
+                  ) : (
+                    <button type="button" onClick={() => runAiRead(row)} disabled={busy || !canTakePaymentAction} className="rounded-2xl bg-blue-700 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">Run AI Read</button>
+                  )}
                 </div>
                 {canTakePaymentAction ? (
                   <div className="mt-2 grid grid-cols-2 gap-2">
@@ -292,7 +324,7 @@ export default function SubscriptionAdminPage() {
                   </div>
                 ) : (
                   <p className="mt-2 rounded-2xl bg-slate-50 p-3 text-center text-[10px] font-black uppercase text-slate-400">
-                    {row.status === 'Paid' ? 'Payment confirmed. User can continue.' : row.receipt ? 'No action required for this status.' : 'Waiting for receipt upload.'}
+                    {row.status === 'Paid' ? 'Payment confirmed. User can continue.' : canUploadReceipt ? 'Upload receipt to move this record to action required.' : row.receipt ? 'No action required for this status.' : 'Waiting for receipt upload.'}
                   </p>
                 )}
               </article>

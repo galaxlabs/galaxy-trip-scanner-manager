@@ -347,8 +347,24 @@ export class FrappeClient {
     return res.message;
   }
 
-  static async listPaymentReceipts(status: "Receipt Uploaded" | "Paid" | "Rejected" | "All" = "Receipt Uploaded") {
+  static async listPaymentReceipts(status: "Receipt Uploaded" | "Pending" | "Paid" | "Rejected" | "All" = "Receipt Uploaded") {
     const res = await this.fetch("tms.api.subscription.list_payment_receipts", { status }, { method: "POST" });
+    return res.message;
+  }
+
+  static async adminUploadPaymentReceipt(subscription: string, file: File, receiptNote: string = "") {
+    const base64Data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("File read failed"));
+      reader.readAsDataURL(file);
+    });
+    const res = await this.fetch("tms.api.subscription.admin_upload_payment_receipt", {
+      subscription,
+      file_name: file.name,
+      file_data: base64Data,
+      receipt_note: receiptNote,
+    }, { method: "POST" });
     return res.message;
   }
 
