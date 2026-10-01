@@ -347,7 +347,7 @@ export class FrappeClient {
     return res.message;
   }
 
-  static async listPaymentReceipts(status: "Receipt Uploaded" | "All" = "Receipt Uploaded") {
+  static async listPaymentReceipts(status: "Receipt Uploaded" | "Pending" | "Paid" | "Rejected" | "Suspended" | "All" = "Receipt Uploaded") {
     const res = await this.fetch("tms.api.subscription.list_payment_receipts", { status }, { method: "POST" });
     return res.message;
   }
