@@ -24,6 +24,10 @@ export default async function handler(req, res) {
       "tms.api.subscription.get_payment_status",
       "tms.api.subscription.subscribe_current_month",
       "tms.api.subscription.upload_payment_receipt",
+      "tms.api.subscription.set_billing_model",
+      "tms.api.subscription.list_payment_receipts",
+      "tms.api.subscription.approve_payment_receipt",
+      "tms.api.subscription.reject_payment_receipt",
     ]);
 
     const headers = {
@@ -86,7 +90,9 @@ export default async function handler(req, res) {
         return res.status(200).json({ message: verifiedSession });
       }
       const payment = verifiedSession.subscription?.payment;
-      if (payment?.blocked && !blockedAccountAllowedMethods.has(method)) {
+      const roles = Array.isArray(verifiedSession.roles) ? verifiedSession.roles : [];
+      const isAdmin = verifiedSession.user === "Administrator" || roles.includes("Administrator") || roles.includes("System Manager");
+      if (!isAdmin && payment?.blocked && !blockedAccountAllowedMethods.has(method)) {
         return res.status(402).json({
           error: "Account suspended",
           payment,

@@ -47,6 +47,7 @@ function AppContent() {
   const [selectedInspection, setSelectedInspection] = useState<Partial<VehicleInspectionLog> | null>(null);
   const [lang, setLang] = useState<Language>('en');
   const [paymentStatus, setPaymentStatus] = useState<any>(null);
+  const isAdmin = user?.user === 'Administrator' || user?.username === 'Administrator' || user?.roles?.includes('Administrator') || user?.roles?.includes('System Manager');
 
   useEffect(() => {
     const savedLang = localStorage.getItem('app_lang') as Language;
@@ -63,7 +64,7 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    if (!user) {
+    if (!user || isAdmin) {
       setPaymentStatus(null);
       return;
     }
@@ -77,7 +78,7 @@ function AppContent() {
         console.error('Payment status failed', err);
       });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, isAdmin]);
 
   const syncPath = (module: ActiveModule) => {
     const nextPath = moduleToPath(module);
@@ -181,11 +182,11 @@ function AppContent() {
       activeModule={activeModule}
     >
       <ProtectedRoute requiredCompany>
-        {paymentStatus?.blocked ? (
+        {!isAdmin && paymentStatus?.blocked ? (
           <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} blockedOnly />
         ) : (
           <>
-            <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} />
+            {!isAdmin && <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} />}
         {activeModule === 'trip' && currentView === 'dashboard' && (
           <Dashboard
             lang={lang}
