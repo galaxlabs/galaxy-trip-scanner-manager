@@ -38,6 +38,11 @@ interface SubscriptionRow {
   admin_note?: string;
 }
 
+interface AllocationDialogState {
+  row: SubscriptionRow;
+  mode: 'arrears' | 'advance';
+}
+
 const statusOptions: Array<{ value: StatusFilter; label: string }> = [
   { value: 'Receipt Uploaded', label: 'Action Required' },
   { value: 'Pending', label: 'Pending Dues' },
@@ -65,6 +70,7 @@ export default function SubscriptionAdminPage() {
   const [adminNote, setAdminNote] = useState('');
   const [error, setError] = useState('');
   const [uploadTarget, setUploadTarget] = useState<SubscriptionRow | null>(null);
+  const [allocationDialog, setAllocationDialog] = useState<AllocationDialogState | null>(null);
 
   const load = async (filter = statusFilter) => {
     setLoading(true);
@@ -183,11 +189,18 @@ export default function SubscriptionAdminPage() {
     }
   };
 
-  const allocatePeriod = async (row: SubscriptionRow, mode: 'arrears' | 'advance' | 'current') => {
+  const targetMonthLabel = (mode: 'arrears' | 'advance') => {
+    const now = new Date();
+    const target = new Date(now.getFullYear(), now.getMonth() + (mode === 'advance' ? 1 : -1), 1);
+    return target.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  };
+
+  const allocatePeriod = async (row: SubscriptionRow, mode: 'arrears' | 'advance') => {
     setActionLoading(`allocate:${row.name}`);
     setError('');
     try {
       await FrappeClient.allocateSubscriptionPeriod(row.name, mode);
+      setAllocationDialog(null);
       await load();
     } catch (err: any) {
       setError(String(err?.message || err));
@@ -220,6 +233,29 @@ export default function SubscriptionAdminPage() {
           </div>
         </div>
       </section>
+
+      {allocationDialog && (
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-[2rem] bg-white p-5 shadow-2xl">
+            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-slate-400">Set Payment Period</p>
+            <h3 className="mt-1 text-xl font-black text-slate-950">{allocationDialog.mode === 'arrears' ? 'Previous Month Only' : 'Coming Month Only'}</h3>
+            <p className="mt-2 text-xs font-bold text-slate-500">
+              This action will assign {allocationDialog.row.staff || allocationDialog.row.user} to {targetMonthLabel(allocationDialog.mode)}.
+            </p>
+            <div className="mt-4 rounded-3xl bg-slate-50 p-4">
+              <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Allowed Calendar Option</p>
+              <p className="mt-1 text-lg font-black text-slate-900">{targetMonthLabel(allocationDialog.mode)}</p>
+              <p className="mt-1 text-[10px] font-bold text-slate-500">
+                {allocationDialog.mode === 'arrears' ? 'Use this for after-service payment for the past month.' : 'Use this for advance payment for the coming month.'}
+              </p>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setAllocationDialog(null)} disabled={actionLoading !== null} className="rounded-2xl bg-slate-100 px-4 py-4 text-[10px] font-black uppercase text-slate-600 disabled:opacity-50">Cancel</button>
+              <button type="button" onClick={() => allocatePeriod(allocationDialog.row, allocationDialog.mode)} disabled={actionLoading !== null} className="rounded-2xl bg-blue-700 px-4 py-4 text-[10px] font-black uppercase text-white disabled:opacity-50">Confirm</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <section className="grid grid-cols-2 gap-3">
         <div className="rounded-3xl bg-white p-4 shadow-sm border border-slate-100">
@@ -319,8 +355,8 @@ export default function SubscriptionAdminPage() {
                 )}
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => allocatePeriod(row, 'arrears')} disabled={busy} className="rounded-2xl bg-amber-100 px-3 py-3 text-[10px] font-black uppercase text-amber-900 disabled:opacity-45">Set Previous Month</button>
-                  <button type="button" onClick={() => allocatePeriod(row, 'advance')} disabled={busy} className="rounded-2xl bg-cyan-100 px-3 py-3 text-[10px] font-black uppercase text-cyan-900 disabled:opacity-45">Set Next Month</button>
+                  <button type="button" onClick={() => setAllocationDialog({ row, mode: 'arrears' })} disabled={busy} className="rounded-2xl bg-amber-100 px-3 py-3 text-[10px] font-black uppercase text-amber-900 disabled:opacity-45">Set Previous Month</button>
+                  <button type="button" onClick={() => setAllocationDialog({ row, mode: 'advance' })} disabled={busy} className="rounded-2xl bg-cyan-100 px-3 py-3 text-[10px] font-black uppercase text-cyan-900 disabled:opacity-45">Set Coming Month</button>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
