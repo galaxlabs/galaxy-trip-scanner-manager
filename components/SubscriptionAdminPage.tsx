@@ -190,12 +190,34 @@ export default function SubscriptionAdminPage() {
   };
 
   const targetMonthLabel = (mode: 'arrears' | 'advance') => {
-    const now = new Date();
-    const target = new Date(now.getFullYear(), now.getMonth() + (mode === 'advance' ? 0 : -1), 1);
+    const target = targetMonth(mode);
     return target.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   };
 
+  const targetMonth = (mode: 'arrears' | 'advance') => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() + (mode === 'advance' ? 0 : -1), 1);
+  };
+
+  const findExistingTargetPeriod = (row: SubscriptionRow, mode: 'arrears' | 'advance') => {
+    const target = targetMonth(mode);
+    const targetMonthNo = target.getMonth() + 1;
+    const targetYear = target.getFullYear();
+    return rows.find((item) =>
+      item.name !== row.name &&
+      item.user === row.user &&
+      Number(item.month) === targetMonthNo &&
+      Number(item.year) === targetYear
+    );
+  };
+
   const allocatePeriod = async (row: SubscriptionRow, mode: 'arrears' | 'advance') => {
+    const existing = findExistingTargetPeriod(row, mode);
+    if (existing) {
+      setError(`${row.staff || row.user} already has ${targetMonthLabel(mode)} subscription record: ${existing.name}. Use that record instead of creating a duplicate period.`);
+      setAllocationDialog(null);
+      return;
+    }
     setActionLoading(`allocate:${row.name}`);
     setError('');
     try {
