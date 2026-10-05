@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Trip, Route, Language } from '../types';
 import { FrappeClient, isFrappeCheckEnabled } from '../services/frappe';
 import { translations } from '../translations';
+import { printLocalTrip } from '../services/localPrint';
 
 type TimeFilter = 'today' | 'recent' | 'archived';
 type TripInvoiceMeta = {
@@ -163,7 +164,12 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditTrip, lang }) 
     try {
       await FrappeClient.printDoc('Trip', trip.name, 'Trip');
     } catch (err: any) {
-      setError(err?.message || 'Failed to print trip');
+      try {
+        await printLocalTrip(trip);
+        setError('Backend print unavailable. Used local trip print template.');
+      } catch (fallbackErr: any) {
+        setError(fallbackErr?.message || err?.message || 'Failed to print trip');
+      }
     }
   };
 

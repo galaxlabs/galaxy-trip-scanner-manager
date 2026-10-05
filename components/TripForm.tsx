@@ -6,6 +6,7 @@ import { extractDocumentInfo } from '../services/geminiService';
 import { translations } from '../translations';
 import TripInvoiceForm from './TripInvoiceForm';
 import { getVisibleRoutes, isDefaultRoute } from '../services/routeSearch.js';
+import { printLocalTrip } from '../services/localPrint';
 
 interface TripFormProps {
   trip?: Trip | null;
@@ -516,7 +517,12 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
     try {
       await FrappeClient.printDoc('Trip', formData.name, 'Trip');
     } catch (err: any) {
-      showToast(err?.message || "Failed to print trip", "error");
+      try {
+        await printLocalTrip(formData);
+        showToast("Backend print unavailable. Used local trip print template.", "success");
+      } catch (fallbackErr: any) {
+        showToast(fallbackErr?.message || err?.message || "Failed to print trip", "error");
+      }
     }
   };
 

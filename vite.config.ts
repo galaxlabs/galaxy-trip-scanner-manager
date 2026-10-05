@@ -37,6 +37,10 @@ export default defineConfig(({ mode }) => {
       server.middlewares.use(async (req: any, res: any, next: any) => {
         const apiRoute = req.url?.startsWith('/api/frappe')
           ? 'frappe'
+          : req.url?.startsWith('/api/diagnostics')
+            ? 'diagnostics'
+          : req.url?.startsWith('/api/health')
+            ? 'health'
           : req.url?.startsWith('/api/gemini')
             ? 'gemini'
             : '';
@@ -89,7 +93,11 @@ export default defineConfig(({ mode }) => {
 
         const { default: handler } = apiRoute === 'frappe'
           ? await import('./api/frappe.js')
-          : await import('./api/gemini.js');
+          : apiRoute === 'diagnostics'
+            ? await import('./api/diagnostics.js')
+          : apiRoute === 'health'
+            ? await import('./api/health.js')
+            : await import('./api/gemini.js');
         await handler(apiReq, apiRes);
       });
     },
