@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { FrappeClient } from '../services/frappe';
+import { cacheCurrentUser, getCachedCurrentUser, isOfflineSaveCandidate } from '../services/offlineQueue';
 
 interface CompanyData {
   company_code?: string;
@@ -60,9 +61,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
+    const stored = localStorage.getItem('frappe_user');
+    const portalToken = localStorage.getItem('frappe_portal_token');
     try {
-      const stored = localStorage.getItem('frappe_user');
-      const portalToken = localStorage.getItem('frappe_portal_token');
       if (stored && portalToken) {
         const parsed = JSON.parse(stored);
         const session = await FrappeClient.validatePortalSession();
@@ -79,11 +80,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           email: parsed.email,
           roles: parsed.roles || [],
         });
+        await cacheCurrentUser(parsed).catch(() => {});
       } else {
         FrappeClient.clearStoredSession();
         setUser(null);
       }
-    } catch {
+    } catch (error) {
+      if (stored && portalToken && isOfflineSaveCandidate(error)) {
+        const parsed = JSON.parse(stored);
+        const cached = await getCachedCurrentUser().catch(() => null);
+        const offlineUser = cached || parsed;
+        setUser({
+          user: offlineUser.username || offlineUser.name,
+          username: offlineUser.username || offlineUser.name,
+          name: offlineUser.name || offlineUser.username,
+          full_name: offlineUser.full_name || offlineUser.username,
+          email: offlineUser.email,
+          roles: offlineUser.roles || [],
+        });
+        return;
+      }
       FrappeClient.clearStoredSession();
       setUser(null);
     } finally {
@@ -110,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const userData = await FrappeClient.login(username, password);
+    await cacheCurrentUser(userData).catch(() => {});
     setUser({
       user: userData.username || userData.name,
       username: userData.username || userData.name,

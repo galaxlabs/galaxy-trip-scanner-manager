@@ -4,6 +4,7 @@
 
 import { sanitizePassengerPayload } from "./documentType.js";
 import type { TripInvoice } from "../types";
+import { cacheCurrentUser, cacheDoc, cacheList, getCachedDoc, getCachedList, getQueuedTrips, isOfflineSaveCandidate } from "./offlineQueue";
 
 const CREATE_TRIP_INVOICE_METHOD =
   "tms.transport_management_system.doctype.trip_invoice.trip_invoice.create_trip_invoice_from_trip";
@@ -141,6 +142,7 @@ export class FrappeClient {
     if (!profile?.token) throw new Error("Login failed: missing portal token");
     localStorage.setItem("frappe_portal_token", profile.token);
     localStorage.setItem("frappe_user", JSON.stringify(profile));
+    await cacheCurrentUser(profile).catch(() => {});
     return profile;
   }
 
@@ -171,14 +173,29 @@ export class FrappeClient {
         userEmail = parsed.email || parsed.username || "";
       }
     } catch {}
-    return this.fetch("tms.api.auth.get_user_filtered_list", {
+    const params = {
       doctype,
       filters: JSON.stringify(filters),
       fields: JSON.stringify(fields),
       limit_page_length,
       order_by,
       current_user_email: userEmail,
-    }, { method: "POST" });
+    };
+    try {
+      const res = await this.fetch("tms.api.auth.get_user_filtered_list", params, { method: "POST" });
+      let rows = res.message || [];
+      if (doctype === "Trip") {
+        const queuedTrips = await getQueuedTrips().catch(() => []);
+        rows = [...queuedTrips, ...rows.filter((row: any) => !queuedTrips.some((trip: any) => trip.name && trip.name === row.name))];
+      }
+      await cacheList(doctype, params, rows).catch(() => {});
+      return { ...res, message: rows };
+    } catch (error) {
+      if (!isOfflineSaveCandidate(error)) throw error;
+      const cachedRows = await getCachedList(doctype, params).catch(() => []);
+      const queuedTrips = doctype === "Trip" ? await getQueuedTrips().catch(() => []) : [];
+      return { message: [...queuedTrips, ...cachedRows.filter((row: any) => !queuedTrips.some((trip: any) => trip.name && trip.name === row.name))], offline: true };
+    }
   }
 
   static async getList(
@@ -202,17 +219,34 @@ export class FrappeClient {
       finalFilters.owner = user.username;
     }
 
-    return this.fetch("frappe.client.get_list", {
+    const params = {
       doctype,
       filters: JSON.stringify(finalFilters),
       fields: JSON.stringify(fields),
       limit_page_length,
       order_by,
-    });
+    };
+    try {
+      const res = await this.fetch("frappe.client.get_list", params);
+      await cacheList(doctype, params, res.message || []).catch(() => {});
+      return res;
+    } catch (error) {
+      if (!isOfflineSaveCandidate(error)) throw error;
+      return { message: await getCachedList(doctype, params).catch(() => []), offline: true };
+    }
   }
 
   static async getDoc(doctype: string, name: string) {
-    return this.fetch("frappe.client.get", { doctype, name });
+    try {
+      const res = await this.fetch("frappe.client.get", { doctype, name });
+      await cacheDoc(doctype, name, res.message).catch(() => {});
+      return res;
+    } catch (error) {
+      if (!isOfflineSaveCandidate(error)) throw error;
+      const cached = await getCachedDoc(doctype, name).catch(() => null);
+      if (cached) return { message: cached, offline: true };
+      throw error;
+    }
   }
 
   static async saveDoc(doctype: string, doc: any) {
@@ -270,8 +304,9 @@ export class FrappeClient {
     }
 
     const payload = { doc: JSON.stringify(docToSave) };
-    const res = await this.fetch(method, payload, { method: "POST" });
-    return res.message;
+      const res = await this.fetch(method, payload, { method: "POST" });
+      if (res.message?.name) await cacheDoc(doctype, res.message.name, res.message).catch(() => {});
+      return res.message;
   };
 
   try {

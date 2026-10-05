@@ -46,7 +46,7 @@ async function checkDns() {
   };
 }
 
-async function checkSsl() {
+async function checkSsl(simulate) {
   const certificate = await withTimeout(new Promise((resolve, reject) => {
     const socket = tls.connect({ host: TARGET_HOST, port: 443, servername: TARGET_HOST, rejectUnauthorized: false }, () => {
       const cert = socket.getPeerCertificate();
@@ -61,6 +61,21 @@ async function checkSsl() {
 
   const validTo = certificate?.valid_to ? new Date(certificate.valid_to) : null;
   const daysLeft = validTo ? Math.floor((validTo.getTime() - Date.now()) / 86400000) : null;
+  if (simulate === "ssl-expired") {
+    return {
+      ok: false,
+      simulated: true,
+      message: "SIMULATION: SSL certificate is expired",
+      details: {
+        subject: certificate?.subject,
+        issuer: certificate?.issuer,
+        valid_from: certificate?.valid_from,
+        valid_to: "SIMULATED EXPIRED",
+        days_left: -1,
+        actual_days_left: daysLeft,
+      },
+    };
+  }
   const ok = Boolean(validTo && daysLeft !== null && daysLeft > 14);
   return {
     ok,
@@ -138,9 +153,11 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
 
+  const simulate = String(req.query?.simulate || "");
+
   const checks = await Promise.all([
     runCheck("dns", "DNS A Record", checkDns),
-    runCheck("ssl", "SSL Certificate", checkSsl),
+    runCheck("ssl", "SSL Certificate", () => checkSsl(simulate)),
     runCheck("http", "HTTPS Connection", checkHttp),
     runCheck("frappe", "Frappe Ping", checkFrappePing),
     runCheck("proxy", "App Proxy Health", () => checkAuthProxy(req)),
@@ -155,6 +172,7 @@ export default async function handler(req, res) {
     ok: !hasOffline && !hasWarning,
     status: hasOffline ? "offline" : hasWarning ? "warning" : "online",
     checked_at: new Date().toISOString(),
+    simulation: simulate || null,
     target: { host: TARGET_HOST, url: TARGET_URL, expected_ip: EXPECTED_IP },
     checks,
   });

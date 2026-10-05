@@ -7,6 +7,7 @@ import { translations } from '../translations';
 import TripInvoiceForm from './TripInvoiceForm';
 import { getVisibleRoutes, isDefaultRoute } from '../services/routeSearch.js';
 import { printLocalTrip } from '../services/localPrint';
+import { isOfflineSaveCandidate, queueTripSave } from '../services/offlineQueue';
 
 interface TripFormProps {
   trip?: Trip | null;
@@ -471,6 +472,24 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
       }
       return savedDoc;
     } catch (err: any) {
+      if (isOfflineSaveCandidate(err)) {
+        try {
+          const queuedDoc = await queueTripSave({
+            ...formData,
+            billing_mode: "Route Amount",
+            vat_mode: normalizeVatMode(formData.vat_mode),
+            vat_rate: 15,
+          }, err);
+          setFormData(queuedDoc);
+          formDataRef.current = queuedDoc;
+          setIsDirty(false);
+          showToast("Backend offline. Trip saved locally and will sync automatically.", "success");
+          return queuedDoc;
+        } catch (queueErr: any) {
+          showToast(queueErr?.message || "Offline save failed", "error");
+          return null;
+        }
+      }
       showToast(err.message || "Error", "error");
       return null;
     } finally {
@@ -502,6 +521,22 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
       setFormData(savedDoc);
       setIsDirty(false);
     } catch (err) {
+      if (isOfflineSaveCandidate(err)) {
+        try {
+          const queuedDoc = await queueTripSave({
+            ...nextTrip,
+            billing_mode: "Route Amount",
+            vat_mode: normalizeVatMode(nextTrip.vat_mode),
+            vat_rate: 15,
+          }, err);
+          setFormData(queuedDoc);
+          formDataRef.current = queuedDoc;
+          setIsDirty(false);
+          return;
+        } catch (queueErr) {
+          console.error("Offline auto-save failed", queueErr);
+        }
+      }
       console.error("Auto-save after OCR failed", err);
       setIsDirty(true);
     }

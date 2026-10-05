@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getOfflineQueueItems, type OfflineQueueItem } from "../services/offlineQueue";
 
 type DiagnosticCheck = {
   id: string;
@@ -13,6 +14,7 @@ type DiagnosticCheck = {
 type DiagnosticPayload = {
   status: "online" | "warning" | "offline";
   checked_at: string;
+  simulation?: string | null;
   target: { host: string; url: string; expected_ip: string };
   checks: DiagnosticCheck[];
 };
@@ -25,16 +27,22 @@ const statusClass: Record<DiagnosticCheck["status"], string> = {
 
 export default function DiagnosticsPage() {
   const [payload, setPayload] = useState<DiagnosticPayload | null>(null);
+  const [offlineItems, setOfflineItems] = useState<OfflineQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [simulateSslExpired, setSimulateSslExpired] = useState(false);
 
-  const load = async () => {
+  const load = async (simulate = simulateSslExpired) => {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/diagnostics?t=${Date.now()}`, { cache: "no-store" });
+      const url = new URL("/api/diagnostics", window.location.origin);
+      url.searchParams.set("t", String(Date.now()));
+      if (simulate) url.searchParams.set("simulate", "ssl-expired");
+      const response = await fetch(url.toString(), { cache: "no-store" });
       const data = await response.json();
       setPayload(data);
+      setOfflineItems(await getOfflineQueueItems().catch(() => []));
       if (!response.ok && !data?.checks) setError(data?.error || `HTTP ${response.status}`);
     } catch (err: any) {
       setError(err?.message || "Diagnostics failed");
@@ -47,7 +55,7 @@ export default function DiagnosticsPage() {
     load();
     const timer = window.setInterval(load, 60000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [simulateSslExpired]);
 
   const summary = payload?.status || "warning";
 
@@ -75,9 +83,47 @@ export default function DiagnosticsPage() {
         {loading ? "Checking..." : "Run Diagnostics Now"}
       </button>
 
+      <button
+        onClick={() => {
+          const next = !simulateSslExpired;
+          setSimulateSslExpired(next);
+          load(next);
+        }}
+        className={`w-full rounded-2xl border py-4 text-[11px] font-black uppercase tracking-[0.18em] ${simulateSslExpired ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}
+      >
+        {simulateSslExpired ? "Stop SSL Expiry Simulation" : "Test SSL Expired Alert"}
+      </button>
+
+      {simulateSslExpired && (
+        <div className="rounded-2xl border border-red-100 bg-red-50 p-4 text-xs font-bold text-red-700">
+          Safe simulation is active. The real VPS certificate is unchanged.
+        </div>
+      )}
+
       {error && <div className="rounded-2xl border border-red-100 bg-red-50 p-4 text-sm font-bold text-red-700">{error}</div>}
 
       <section className="space-y-3">
+        <article className="rounded-[1.5rem] border border-blue-100 bg-blue-50 p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-black text-blue-950">IndexedDB Offline Queue</h3>
+              <p className="mt-1 text-xs font-bold text-blue-700">Browser-local records waiting for Frappe sync.</p>
+            </div>
+            <span className="rounded-full border border-blue-200 bg-white px-3 py-1 text-[10px] font-black uppercase text-blue-700">{offlineItems.length} pending</span>
+          </div>
+          {offlineItems.length > 0 && (
+            <div className="mt-3 space-y-2">
+              {offlineItems.map((item) => (
+                <div key={item.id} className="rounded-2xl bg-white px-3 py-2 text-xs font-bold text-slate-600">
+                  <div className="flex justify-between gap-3"><span>{item.type}</span><span>{item.attempts} attempt(s)</span></div>
+                  <div className="mt-1 truncate text-[11px] text-slate-400">{item.id}</div>
+                  {item.last_error && <div className="mt-1 text-[11px] text-red-500">{item.last_error}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+        </article>
+
         {(payload?.checks || []).map((check) => (
           <article key={check.id} className="rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm">
             <div className="flex items-start justify-between gap-3">
