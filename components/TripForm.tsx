@@ -416,7 +416,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
           "error"
         );
     } else {
-        showToast(t.syncSuccess, "success");
+        showToast("Scanner data saved locally. It will sync to Frappe automatically.", "success");
     }
   };
 
@@ -510,34 +510,20 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
 
   const autoSaveTripAfterScan = async () => {
     const nextTrip = formDataRef.current;
-    if (!nextTrip.name || !nextTrip.driver || !nextTrip.trip_route) return;
+    if (!nextTrip.driver || !nextTrip.trip_route) return;
 
     try {
-      const savedDoc = await FrappeClient.saveDoc('Trip', {
+      const queuedDoc = await queueTripSave({
         ...nextTrip,
         billing_mode: "Route Amount",
         vat_mode: normalizeVatMode(nextTrip.vat_mode),
         vat_rate: 15,
       });
-      setFormData(savedDoc);
+      setFormData(queuedDoc);
+      formDataRef.current = queuedDoc;
       setIsDirty(false);
+      window.dispatchEvent(new CustomEvent("offline-sync-requested"));
     } catch (err) {
-      if (isOfflineSaveCandidate(err)) {
-        try {
-          const queuedDoc = await queueTripSave({
-            ...nextTrip,
-            billing_mode: "Route Amount",
-            vat_mode: normalizeVatMode(nextTrip.vat_mode),
-            vat_rate: 15,
-          }, err);
-          setFormData(queuedDoc);
-          formDataRef.current = queuedDoc;
-          setIsDirty(false);
-          return;
-        } catch (queueErr) {
-          console.error("Offline auto-save failed", queueErr);
-        }
-      }
       console.error("Auto-save after OCR failed", err);
       setIsDirty(true);
     }

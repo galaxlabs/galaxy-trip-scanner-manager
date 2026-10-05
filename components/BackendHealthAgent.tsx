@@ -59,10 +59,12 @@ export default function BackendHealthAgent() {
     check();
     timer = window.setInterval(check, 60000);
     window.addEventListener("offline-queue-changed", refreshQueueCount);
+    window.addEventListener("offline-sync-requested", check);
     return () => {
       cancelled = true;
       if (timer) window.clearInterval(timer);
       window.removeEventListener("offline-queue-changed", refreshQueueCount);
+      window.removeEventListener("offline-sync-requested", check);
     };
   }, [syncing]);
 
