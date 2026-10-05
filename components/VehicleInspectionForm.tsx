@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { FrappeClient } from '../services/frappe';
 import { translations } from '../translations';
+import { saudiTodayKey } from '../services/time';
 
 interface VehicleInspectionFormProps {
   inspection?: VehicleInspectionLog | null;
@@ -22,7 +23,7 @@ const UNSOUND = 'Unsound | غير سليم';
 const VehicleInspectionForm: React.FC<VehicleInspectionFormProps> = ({ inspection, onBack, onSave: _onSave, lang }) => {
   const [formData, setFormData] = useState<VehicleInspectionLog>(inspection || {
     naming_series: 'VIL-.YYYY.-.#####',
-    inspection_date: new Date().toISOString().split('T')[0],
+    inspection_date: saudiTodayKey(),
     auto_fill_checklist: 1,
     declaration: 'I confirm the above inspection is correct. | أقر بأن بيانات الفحص أعلاه صحيحة.',
     items: [],

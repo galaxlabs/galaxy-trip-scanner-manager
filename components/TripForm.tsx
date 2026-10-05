@@ -8,6 +8,7 @@ import TripInvoiceForm from './TripInvoiceForm';
 import { getVisibleRoutes, isDefaultRoute } from '../services/routeSearch.js';
 import { printLocalTrip } from '../services/localPrint';
 import { isOfflineSaveCandidate, queueTripSave } from '../services/offlineQueue';
+import { saudiTodayKey } from '../services/time';
 
 interface TripFormProps {
   trip?: Trip | null;
@@ -27,7 +28,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
   const [formData, setFormData] = useState<Trip>(trip || {
     trip_status: 'Scheduled',
     passengers: [],
-    departure: new Date().toISOString().split('T')[0],
+    departure: saudiTodayKey(),
     billing_mode: "Route Amount",
     vat_mode: "Included",
     vat_rate: 15,
@@ -233,7 +234,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
         ...formData,
         name: undefined, 
         trip_status: 'Scheduled',
-        departure: new Date().toISOString().split('T')[0],
+        departure: saudiTodayKey(),
     };
     setFormData(duplicateData);
     setIsDirty(true);
@@ -249,7 +250,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
         to_location: formData.from_location,
         is_return_trip: 1,
         trip_status: 'Scheduled',
-        departure: new Date().toISOString().split('T')[0],
+        departure: saudiTodayKey(),
     };
 
     const matchingRoute = routes.find(r => 

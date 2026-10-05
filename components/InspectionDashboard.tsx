@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Language, VehicleInspectionLog } from '../types';
 import { FrappeClient } from '../services/frappe';
 import { translations } from '../translations';
+import { dateToSaudiKey, daysBetweenDateKeys, saudiTodayKey } from '../services/time';
 
 type TimeFilter = 'today' | 'recent' | 'archived';
 
@@ -43,17 +44,9 @@ const InspectionDashboard: React.FC<InspectionDashboardProps> = ({ onCreateNew, 
     fetchLogs();
   }, []);
 
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const toDateKey = (value?: string) => {
-    if (!value) return "";
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? String(value).slice(0, 10) : parsed.toISOString().slice(0, 10);
-  };
-  const daysAgo = (dateKey: string) => {
-    const today = new Date(`${todayKey}T00:00:00`);
-    const date = new Date(`${dateKey}T00:00:00`);
-    return Math.floor((today.getTime() - date.getTime()) / 86400000);
-  };
+  const todayKey = saudiTodayKey();
+  const toDateKey = dateToSaudiKey;
+  const daysAgo = (dateKey: string) => daysBetweenDateKeys(dateKey, todayKey);
   const logDateKey = (log: VehicleInspectionLog) => toDateKey(log.inspection_date || log.creation || log.modified);
   const todayLogs = logs.filter((log) => logDateKey(log) === todayKey);
   const recentLogs = logs.filter((log) => {

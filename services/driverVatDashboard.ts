@@ -1,5 +1,6 @@
 import type { User } from '../types';
 import { FrappeClient } from './frappe';
+import { addDaysToDateKey, dateToSaudiKey, monthRange, saudiTodayKey } from './time';
 import { buildStaffLabel, findCurrentStaff, matchesSelectedDriver } from './driverVatDashboardCore.js';
 
 export interface DriverVatDashboardFilters {
@@ -113,9 +114,7 @@ const toNumber = (value: unknown): number => {
 
 const toDateKey = (value: unknown): string => {
   if (!value) return '';
-  const text = String(value);
-  const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? text.slice(0, 10) : parsed.toISOString().slice(0, 10);
+  return dateToSaudiKey(String(value));
 };
 
 const mapVatMode = (row: AnyRecord): 'Included' | 'Excluded' => {
@@ -135,32 +134,29 @@ const buildRangeFromMonth = (month: string) => {
   if (!Number.isFinite(year) || monthIndex < 0 || monthIndex > 11) {
     return { fromDate: '', toDate: '' };
   }
-  return {
-    fromDate: new Date(Date.UTC(year, monthIndex, 1)).toISOString().slice(0, 10),
-    toDate: new Date(Date.UTC(year, monthIndex + 1, 0)).toISOString().slice(0, 10),
-  };
+  return monthRange(month);
 };
 
 export function getSuggestedRange(timeSpan: DriverVatDashboardFilters['timeSpan'], month: string) {
-  const today = new Date();
-  const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  const endKey = saudiTodayKey();
+  const [yearText, monthText] = endKey.split('-');
+  const year = Number(yearText);
+  const monthIndex = Number(monthText) - 1;
   if (timeSpan === 'custom') return buildRangeFromMonth(month);
   if (timeSpan === 'this_month') {
     return {
-      fromDate: new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1)).toISOString().slice(0, 10),
-      toDate: end.toISOString().slice(0, 10),
+      fromDate: monthRange(`${yearText}-${monthText}`).fromDate,
+      toDate: endKey,
     };
   }
   if (timeSpan === 'this_quarter') {
-    const quarterStartMonth = Math.floor(end.getUTCMonth() / 3) * 3;
+    const quarterStartMonth = Math.floor(monthIndex / 3) * 3;
     return {
-      fromDate: new Date(Date.UTC(end.getUTCFullYear(), quarterStartMonth, 1)).toISOString().slice(0, 10),
-      toDate: end.toISOString().slice(0, 10),
+      fromDate: new Date(Date.UTC(year, quarterStartMonth, 1)).toISOString().slice(0, 10),
+      toDate: endKey,
     };
   }
-  const start = new Date(end);
-  start.setUTCDate(start.getUTCDate() - 29);
-  return { fromDate: start.toISOString().slice(0, 10), toDate: end.toISOString().slice(0, 10) };
+  return { fromDate: addDaysToDateKey(endKey, -29), toDate: endKey };
 }
 
 async function getDashboardList(doctype: string, filters: AnyRecord, fields: string[]) {

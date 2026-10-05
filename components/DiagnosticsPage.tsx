@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { getOfflineQueueItems, type OfflineQueueItem } from "../services/offlineQueue";
+import { formatSaudiDateTime } from "../services/time";
 
 type DiagnosticCheck = {
   id: string;
@@ -74,7 +75,7 @@ export default function DiagnosticsPage() {
           <div className="mt-4 rounded-2xl bg-white/10 p-3 text-xs font-bold text-white/70">
             <div>Host: {payload.target.host}</div>
             <div>Expected IP: {payload.target.expected_ip}</div>
-            <div>Last Check: {payload.checked_at ? new Date(payload.checked_at).toLocaleString() : "-"}</div>
+            <div>Last Check: {payload.checked_at ? formatSaudiDateTime(payload.checked_at) : "-"}</div>
           </div>
         )}
       </section>

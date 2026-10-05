@@ -1,4 +1,5 @@
 import type { Trip } from "../types";
+import { formatSaudiDate } from "./time";
 
 function escapeHtml(value: unknown) {
   return String(value ?? "")
@@ -11,8 +12,7 @@ function escapeHtml(value: unknown) {
 
 function formatDate(value?: string) {
   if (!value) return "";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString();
+  return formatSaudiDate(value);
 }
 
 function tripPrintHtml(trip: Trip) {

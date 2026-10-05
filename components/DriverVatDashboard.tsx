@@ -7,13 +7,14 @@ import {
   getDriverVatDashboard,
   getSuggestedRange,
 } from '../services/driverVatDashboard';
+import { saudiMonthKey } from '../services/time';
 
 interface DriverVatDashboardProps {
   lang: Language;
   user: User;
 }
 
-const initialMonth = new Date().toISOString().slice(0, 7);
+const initialMonth = saudiMonthKey();
 const currency = (value: number) =>
   value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const decimal = (value: number) =>

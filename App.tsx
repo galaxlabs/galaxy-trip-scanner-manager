@@ -17,6 +17,7 @@ import { Layout } from './components/Layout';
 import PaymentStatusGate from './components/PaymentStatusGate';
 import { FrappeClient } from './services/frappe';
 import BackendHealthAgent from './components/BackendHealthAgent';
+import { saudiTodayKey } from './services/time';
 
 type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback';
 type CurrentView = 'dashboard' | 'create' | 'edit';
@@ -127,7 +128,7 @@ function AppContent() {
   const startNewInspection = (initialData?: Partial<VehicleInspectionLog>) => {
     setSelectedInspection(initialData || {
       naming_series: 'VIL-.YYYY.-.#####',
-      inspection_date: new Date().toISOString().split('T')[0],
+      inspection_date: saudiTodayKey(),
       auto_fill_checklist: 1,
       items: [],
     });
