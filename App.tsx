@@ -48,7 +48,7 @@ function moduleToPath(module: ActiveModule): string {
 }
 
 function AppContent() {
-  const { user, loading, login, logout, refresh } = useAuth();
+  const { user, loading, logout, refresh, continueOffline } = useAuth();
   const [activeModule, setActiveModule] = useState<ActiveModule>(() => moduleFromPath(window.location.pathname));
   const [currentView, setCurrentView] = useState<CurrentView>('dashboard');
   const [selectedTrip, setSelectedTrip] = useState<Partial<Trip> | null>(null);
@@ -96,7 +96,15 @@ function AppContent() {
   };
 
   const handleLogin = async (userData: User) => {
-    await refresh();
+    if (!navigator.onLine) {
+      await continueOffline();
+      return;
+    }
+    try {
+      await refresh();
+    } catch {
+      await continueOffline();
+    }
   };
 
   const handleLogout = () => {

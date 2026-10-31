@@ -4,7 +4,7 @@
 
 import { sanitizePassengerPayload } from "./documentType.js";
 import type { TripInvoice } from "../types";
-import { cacheCurrentUser, cacheDoc, cacheList, getCachedDoc, getCachedList, getQueuedTrips, isOfflineSaveCandidate } from "./offlineQueue";
+import { cacheCurrentUser, cacheDoc, cacheList, getCachedCurrentUser, getCachedDoc, getCachedList, getQueuedTrips, isOfflineSaveCandidate } from "./offlineQueue";
 
 const CREATE_TRIP_INVOICE_METHOD =
   "tms.transport_management_system.doctype.trip_invoice.trip_invoice.create_trip_invoice_from_trip";
@@ -22,9 +22,10 @@ function isTimestampMismatch(error: unknown): boolean {
 }
 
 export class FrappeClient {
-  static clearStoredSession() {
+  static clearStoredSession(clearOffline = true) {
     localStorage.removeItem("frappe_user");
     localStorage.removeItem("frappe_portal_token");
+    if (clearOffline) localStorage.removeItem("frappe_offline_session_active");
   }
 
   static async fetch(method: string, params: any = {}, options: RequestInit = {}) {
@@ -142,16 +143,46 @@ export class FrappeClient {
     if (!profile?.token) throw new Error("Login failed: missing portal token");
     localStorage.setItem("frappe_portal_token", profile.token);
     localStorage.setItem("frappe_user", JSON.stringify(profile));
+    localStorage.setItem("frappe_offline_session_active", "1");
     await cacheCurrentUser(profile).catch(() => {});
+    void this.primeOfflineCache();
     return profile;
   }
 
   static async logout() {
-    FrappeClient.clearStoredSession();
+    FrappeClient.clearStoredSession(true);
   }
 
   static isLoggedIn(): boolean {
     return !!localStorage.getItem("frappe_user") && !!localStorage.getItem("frappe_portal_token");
+  }
+
+  static hasOfflineSession(): boolean {
+    return localStorage.getItem("frappe_offline_session_active") === "1";
+  }
+
+  static async restoreOfflineSession() {
+    if (!this.hasOfflineSession()) return null;
+    const cached = await getCachedCurrentUser().catch(() => null);
+    if (cached) return cached;
+    try {
+      return JSON.parse(localStorage.getItem("frappe_user") || "null");
+    } catch {
+      return null;
+    }
+  }
+
+  static async primeOfflineCache() {
+    if (!this.isLoggedIn()) return;
+    await Promise.allSettled([
+      this.getMyList("Trip", {}, ["name", "creation", "trip_status", "from_location", "to_location", "departure", "driver", "assigned_vehicle", "trip_route", "distance", "duration_minutes", "trip_value", "billing_mode", "trip_invoice", "trip_invoice_created"], 500),
+      this.getMyList("Route", {}, ["name", "from_place_full", "to_place_full", "distance", "duration_minutes", "return_route", "route_value"], 500),
+      this.getMyList("Staff", {}, ["name", "vehicle_assigned", "email", "driver", "company_name", "is_driver"], 500),
+      this.getMyList("Trip Invoice", {}, ["name", "creation", "invoice_date", "trip", "status", "grand_total", "invoice_passenger_name", "invoice_passenger_mobile", "trip_route", "from_location", "to_location"], 500),
+      this.getMyList("Vehicle Inspection Log", {}, ["name", "creation", "inspection_date", "driver", "vehicle", "modified"], 500),
+      this.getMyList("Vehicle Inspection Checklist Item", { is_active: 1 }, ["name", "item", "category", "sort_order", "is_active"], 500),
+      this.getPaymentStatus(),
+    ]);
   }
 
   static getApiCredentials(): { api_key: string; api_secret: string } | null {
@@ -346,8 +377,16 @@ export class FrappeClient {
   }
 
   static async getPaymentStatus() {
-    const res = await this.fetch("tms.api.subscription.get_payment_status", {}, { method: "POST" });
-    return res.message;
+    try {
+      const res = await this.fetch("tms.api.subscription.get_payment_status", {}, { method: "POST" });
+      await cacheDoc("Payment Status", "current", res.message).catch(() => {});
+      return res.message;
+    } catch (error) {
+      if (!isOfflineSaveCandidate(error)) throw error;
+      const cached = await getCachedDoc("Payment Status", "current").catch(() => null);
+      if (cached) return { ...cached, offline: true, blocked: false, allowed: true };
+      throw error;
+    }
   }
 
   static async validatePortalSession() {
@@ -383,7 +422,19 @@ export class FrappeClient {
   }
 
   static async listPaymentReceipts(status: "Receipt Uploaded" | "Pending" | "Paid" | "Rejected" | "All" = "Receipt Uploaded") {
-    const res = await this.fetch("tms.api.subscription.list_payment_receipts", { status }, { method: "POST" });
+    const params = { status };
+    try {
+      const res = await this.fetch("tms.api.subscription.list_payment_receipts", params, { method: "POST" });
+      await cacheList("Driver Subscription", params, res.message || []).catch(() => {});
+      return res.message;
+    } catch (error) {
+      if (!isOfflineSaveCandidate(error)) throw error;
+      return getCachedList("Driver Subscription", params).catch(() => []);
+    }
+  }
+
+  static async setSubscriptionAmount(amount: number) {
+    const res = await this.fetch("tms.api.subscription.set_subscription_amount", { amount }, { method: "POST" });
     return res.message;
   }
 

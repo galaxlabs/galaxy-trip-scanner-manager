@@ -71,6 +71,7 @@ export default function SubscriptionAdminPage() {
   const [error, setError] = useState('');
   const [uploadTarget, setUploadTarget] = useState<SubscriptionRow | null>(null);
   const [allocationDialog, setAllocationDialog] = useState<AllocationDialogState | null>(null);
+  const [monthlyAmount, setMonthlyAmount] = useState('100');
 
   const load = async (filter = statusFilter) => {
     setLoading(true);
@@ -82,11 +83,32 @@ export default function SubscriptionAdminPage() {
       ]);
       setBillingModel(status.billing_model || 'arrears');
       setBillingLabel(status.billing_model_label || 'After Service Payment');
+      const configuredAmount = status.plan_options?.find((option: any) => option.plan === 'monthly')?.amount;
+      if (configuredAmount != null) setMonthlyAmount(String(configuredAmount));
       setRows(subscriptions || []);
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const saveMonthlyAmount = async () => {
+    const amount = Number(monthlyAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError('Monthly amount must be greater than zero.');
+      return;
+    }
+    setActionLoading('amount');
+    setError('');
+    try {
+      const result = await FrappeClient.setSubscriptionAmount(amount);
+      setMonthlyAmount(String(result.amount || amount));
+      await load();
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setActionLoading(null);
     }
   };
 
@@ -252,6 +274,14 @@ export default function SubscriptionAdminPage() {
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => switchBillingModel('advance')} disabled={actionLoading !== null || billingModel === 'advance'} className="rounded-2xl bg-white px-3 py-3 text-[10px] font-black uppercase text-slate-950 disabled:opacity-45">Advance</button>
             <button type="button" onClick={() => switchBillingModel('arrears')} disabled={actionLoading !== null || billingModel === 'arrears'} className="rounded-2xl bg-emerald-500 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">After Service</button>
+          </div>
+          <div className="mt-3 rounded-2xl bg-white/10 p-3">
+            <label className="text-[9px] font-black uppercase tracking-widest text-white/55">Monthly Amount (SAR)</label>
+            <div className="mt-2 flex gap-2">
+              <input type="number" min="1" step="1" value={monthlyAmount} onChange={(event) => setMonthlyAmount(event.target.value)} className="min-w-0 flex-1 rounded-xl bg-white px-3 py-3 text-sm font-black text-slate-950 outline-none" />
+              <button type="button" onClick={saveMonthlyAmount} disabled={actionLoading !== null} className="rounded-xl bg-blue-500 px-4 text-[10px] font-black uppercase text-white disabled:opacity-50">Save</button>
+            </div>
+            <p className="mt-2 text-[10px] font-bold text-white/55">Updates future plans and all unpaid subscription records. Due day remains the 1st of each month.</p>
           </div>
         </div>
       </section>

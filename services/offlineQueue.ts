@@ -91,6 +91,10 @@ function listKey(doctype: string, params: any) {
   return `list:${doctype}:${stableStringify(params || {})}`;
 }
 
+function snapshotKey(doctype: string) {
+  return `snapshot:${doctype}`;
+}
+
 function docKey(doctype: string, name: string) {
   return `doc:${doctype}:${name}`;
 }
@@ -181,18 +185,33 @@ async function updateQueueError(item: OfflineQueueItem, error: unknown) {
 }
 
 export async function cacheList(doctype: string, params: any, rows: any[]) {
+  const data = rows || [];
+  const updatedAt = new Date().toISOString();
   const item: CachedModelItem = {
     key: listKey(doctype, params),
     doctype,
-    data: rows || [],
-    updated_at: new Date().toISOString(),
+    data,
+    updated_at: updatedAt,
   };
   await withStore(STORE_MODELS, "readwrite", (store) => store.put(item));
+  await withStore(STORE_MODELS, "readwrite", (store) => store.put({
+    key: snapshotKey(doctype),
+    doctype,
+    data,
+    updated_at: updatedAt,
+  }));
+  await Promise.all(
+    data
+      .filter((row: any) => row?.name)
+      .map((row: any) => cacheDoc(doctype, row.name, row))
+  );
 }
 
 export async function getCachedList(doctype: string, params: any) {
   const item = await withStore<CachedModelItem>(STORE_MODELS, "readonly", (store) => store.get(listKey(doctype, params)));
-  return item?.data || [];
+  if (item?.data) return item.data;
+  const snapshot = await withStore<CachedModelItem>(STORE_MODELS, "readonly", (store) => store.get(snapshotKey(doctype)));
+  return snapshot?.data || [];
 }
 
 export async function cacheDoc(doctype: string, name: string, doc: any) {

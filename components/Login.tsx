@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { FrappeClient } from '../services/frappe';
 import { Language } from '../types';
 import { translations } from '../translations';
+import { getCachedCurrentUser } from '../services/offlineQueue';
 
 interface LoginProps {
   onLogin: (userData: any) => void;
@@ -16,9 +17,16 @@ const Login: React.FC<LoginProps> = ({ onLogin, lang, onLangChange }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [hasOfflineProfile, setHasOfflineProfile] = useState(false);
   
   const t = translations[lang];
   const isRtl = lang === 'ar' || lang === 'ur';
+
+  React.useEffect(() => {
+    getCachedCurrentUser()
+      .then((profile) => setHasOfflineProfile(Boolean(profile && FrappeClient.hasOfflineSession())))
+      .catch(() => setHasOfflineProfile(false));
+  }, []);
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,6 +40,20 @@ const Login: React.FC<LoginProps> = ({ onLogin, lang, onLangChange }) => {
     } catch (err: any) {
       console.error(err);
       setError(err.message === "Invalid username or password" ? t.invalidCredentials : err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOffline = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const profile = await FrappeClient.restoreOfflineSession();
+      if (!profile) throw new Error('No saved offline session is available. Login online once first.');
+      onLogin(profile);
+    } catch (err: any) {
+      setError(err?.message || 'Offline login failed');
     } finally {
       setLoading(false);
     }
@@ -133,6 +155,16 @@ const Login: React.FC<LoginProps> = ({ onLogin, lang, onLangChange }) => {
               </>
             )}
           </button>
+          {hasOfflineProfile && (
+            <button
+              type="button"
+              onClick={handleOffline}
+              disabled={loading}
+              className="w-full rounded-2xl border border-blue-200 bg-blue-50 py-4 text-sm font-black text-blue-800 disabled:opacity-50"
+            >
+              Continue Offline with Saved Profile
+            </button>
+          )}
         </form>
       </div>
     </div>

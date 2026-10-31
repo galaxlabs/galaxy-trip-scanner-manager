@@ -45,6 +45,7 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  continueOffline: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -54,7 +55,20 @@ const AuthContext = createContext<AuthContextType>({
   login: async () => {},
   logout: async () => {},
   refresh: async () => {},
+  continueOffline: async () => {},
 });
+
+function toUser(profile: any): User {
+  return {
+    ...profile,
+    user: profile.user || profile.username || profile.name,
+    username: profile.username || profile.user || profile.name,
+    name: profile.name || profile.username || profile.user,
+    full_name: profile.full_name || profile.username || profile.user || profile.name,
+    email: profile.email,
+    roles: profile.roles || [],
+  };
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -72,15 +86,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           return;
         }
-        setUser({
-          user: parsed.username || parsed.name,
-          username: parsed.username || parsed.name,
-          name: parsed.name || parsed.username,
-          full_name: parsed.full_name || parsed.username,
-          email: parsed.email,
-          roles: parsed.roles || [],
-        });
-        await cacheCurrentUser(parsed).catch(() => {});
+        const completeProfile = { ...parsed, ...session };
+        setUser(toUser(completeProfile));
+        await cacheCurrentUser(completeProfile).catch(() => {});
+        void FrappeClient.primeOfflineCache();
       } else {
         FrappeClient.clearStoredSession();
         setUser(null);
@@ -90,14 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(stored);
         const cached = await getCachedCurrentUser().catch(() => null);
         const offlineUser = cached || parsed;
-        setUser({
-          user: offlineUser.username || offlineUser.name,
-          username: offlineUser.username || offlineUser.name,
-          name: offlineUser.name || offlineUser.username,
-          full_name: offlineUser.full_name || offlineUser.username,
-          email: offlineUser.email,
-          roles: offlineUser.roles || [],
-        });
+        setUser(toUser(offlineUser));
         return;
       }
       FrappeClient.clearStoredSession();
@@ -127,14 +129,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (username: string, password: string) => {
     const userData = await FrappeClient.login(username, password);
     await cacheCurrentUser(userData).catch(() => {});
-    setUser({
-      user: userData.username || userData.name,
-      username: userData.username || userData.name,
-      name: userData.name || userData.username,
-      full_name: userData.full_name || userData.username,
-      email: userData.email,
-      roles: userData.roles || [],
-    });
+    setUser(toUser(userData));
+  }, []);
+
+  const continueOffline = useCallback(async () => {
+    const cached = await FrappeClient.restoreOfflineSession();
+    if (!cached) throw new Error('No saved offline session is available. Login online once first.');
+    setUser(toUser(cached));
   }, []);
 
   const logout = useCallback(async () => {
@@ -145,7 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, loading, isAuthenticated: !!user,
-      login, logout, refresh,
+      login, logout, refresh, continueOffline,
     }}>
       {children}
     </AuthContext.Provider>

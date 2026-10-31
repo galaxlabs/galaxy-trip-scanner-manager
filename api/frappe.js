@@ -26,6 +26,7 @@ export default async function handler(req, res) {
       "tms.api.subscription.upload_payment_receipt",
       "tms.api.subscription.admin_upload_payment_receipt",
       "tms.api.subscription.set_billing_model",
+      "tms.api.subscription.set_subscription_amount",
       "tms.api.subscription.list_payment_receipts",
       "tms.api.subscription.approve_payment_receipt",
       "tms.api.subscription.reject_payment_receipt",
