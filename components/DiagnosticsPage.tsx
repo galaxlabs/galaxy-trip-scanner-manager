@@ -80,7 +80,7 @@ export default function DiagnosticsPage() {
         )}
       </section>
 
-      <button onClick={load} disabled={loading} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-[0.18em] text-white disabled:opacity-60">
+      <button onClick={() => load()} disabled={loading} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-[0.18em] text-white disabled:opacity-60">
         {loading ? "Checking..." : "Run Diagnostics Now"}
       </button>
 
