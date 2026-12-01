@@ -72,6 +72,7 @@ export default function SubscriptionAdminPage() {
   const [uploadTarget, setUploadTarget] = useState<SubscriptionRow | null>(null);
   const [allocationDialog, setAllocationDialog] = useState<AllocationDialogState | null>(null);
   const [monthlyAmount, setMonthlyAmount] = useState('100');
+  const [monthlyCredits, setMonthlyCredits] = useState('100');
 
   const load = async (filter = statusFilter) => {
     setLoading(true);
@@ -83,8 +84,10 @@ export default function SubscriptionAdminPage() {
       ]);
       setBillingModel(status.billing_model || 'arrears');
       setBillingLabel(status.billing_model_label || 'After Service Payment');
-      const configuredAmount = status.plan_options?.find((option: any) => option.plan === 'monthly')?.amount;
+      const monthlyPlan = status.plan_options?.find((option: any) => option.plan === 'monthly');
+      const configuredAmount = monthlyPlan?.amount;
       if (configuredAmount != null) setMonthlyAmount(String(configuredAmount));
+      if (monthlyPlan?.credits != null) setMonthlyCredits(String(monthlyPlan.credits));
       setRows(subscriptions || []);
     } catch (err: any) {
       setError(String(err?.message || err));
@@ -95,15 +98,21 @@ export default function SubscriptionAdminPage() {
 
   const saveMonthlyAmount = async () => {
     const amount = Number(monthlyAmount);
+    const credits = Number(monthlyCredits);
     if (!Number.isFinite(amount) || amount <= 0) {
       setError('Monthly amount must be greater than zero.');
+      return;
+    }
+    if (!Number.isInteger(credits) || credits <= 0) {
+      setError('Monthly credits must be a positive whole number.');
       return;
     }
     setActionLoading('amount');
     setError('');
     try {
-      const result = await FrappeClient.setSubscriptionAmount(amount);
+      const result = await FrappeClient.setSubscriptionAmount(amount, credits);
       setMonthlyAmount(String(result.amount || amount));
+      setMonthlyCredits(String(result.monthly_credits || credits));
       await load();
     } catch (err: any) {
       setError(String(err?.message || err));
@@ -276,12 +285,14 @@ export default function SubscriptionAdminPage() {
             <button type="button" onClick={() => switchBillingModel('arrears')} disabled={actionLoading !== null || billingModel === 'arrears'} className="rounded-2xl bg-emerald-500 px-3 py-3 text-[10px] font-black uppercase text-white disabled:opacity-45">After Service</button>
           </div>
           <div className="mt-3 rounded-2xl bg-white/10 p-3">
-            <label className="text-[9px] font-black uppercase tracking-widest text-white/55">Monthly Amount (SAR)</label>
-            <div className="mt-2 flex gap-2">
-              <input type="number" min="1" step="1" value={monthlyAmount} onChange={(event) => setMonthlyAmount(event.target.value)} className="min-w-0 flex-1 rounded-xl bg-white px-3 py-3 text-sm font-black text-slate-950 outline-none" />
-              <button type="button" onClick={saveMonthlyAmount} disabled={actionLoading !== null} className="rounded-xl bg-blue-500 px-4 text-[10px] font-black uppercase text-white disabled:opacity-50">Save</button>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-[9px] font-black uppercase tracking-widest text-white/55">Monthly Amount (SAR)</label>
+              <label className="text-[9px] font-black uppercase tracking-widest text-white/55">Monthly Credits</label>
+              <input type="number" min="1" step="1" value={monthlyAmount} onChange={(event) => setMonthlyAmount(event.target.value)} className="min-w-0 rounded-xl bg-white px-3 py-3 text-sm font-black text-slate-950 outline-none" />
+              <input type="number" min="1" step="1" value={monthlyCredits} onChange={(event) => setMonthlyCredits(event.target.value)} className="min-w-0 rounded-xl bg-white px-3 py-3 text-sm font-black text-slate-950 outline-none" />
             </div>
-            <p className="mt-2 text-[10px] font-bold text-white/55">Updates future plans and all unpaid subscription records. Due day remains the 1st of each month.</p>
+            <button type="button" onClick={saveMonthlyAmount} disabled={actionLoading !== null} className="mt-2 w-full rounded-xl bg-blue-500 px-4 py-3 text-[10px] font-black uppercase text-white disabled:opacity-50">Save Plan Settings</button>
+            <p className="mt-2 text-[10px] font-bold text-white/55">Updates future plans and resets all unpaid wallets to the configured credit balance. Due day remains the 1st of each month.</p>
           </div>
         </div>
       </section>
