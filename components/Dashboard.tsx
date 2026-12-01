@@ -163,14 +163,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditTrip, lang }) 
     if (!trip.name) return;
     setActiveMenu(null);
     try {
-      await FrappeClient.printDoc('Trip', trip.name, 'Trip');
+      await printLocalTrip(trip);
     } catch (err: any) {
-      try {
-        await printLocalTrip(trip);
-        setError('Backend print unavailable. Used local trip print template.');
-      } catch (fallbackErr: any) {
-        setError(fallbackErr?.message || err?.message || 'Failed to print trip');
-      }
+      setError(err?.message || 'Failed to print trip');
     }
   };
 
