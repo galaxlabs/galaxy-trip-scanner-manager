@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Trip, Route, Staff, Passenger, Language, TripInvoice } from '../types';
+import { Trip, Route, Staff, Passenger, Language, TripInvoice, User } from '../types';
 import { FrappeClient, isFrappeCheckEnabled } from '../services/frappe';
 import { extractDocumentInfo } from '../services/geminiService';
 import { translations } from '../translations';
@@ -55,7 +55,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
   const formDataRef = useRef<Trip>(formData);
   const isSavingRef = useRef(false);
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const normalizeVatMode = (value?: string) => value === "Manual VAT" ? "Excluded" : (value || "Included");
+  const normalizeVatMode = (value?: string): NonNullable<Trip['vat_mode']> => value === "Manual VAT" ? "Excluded" : (value || "Included") as NonNullable<Trip['vat_mode']>;
   const getRouteLabel = (route: Route) =>
     `${route.from_place_full || route.name} -> ${route.to_place_full || ""}${route.route_value ? ` | ${route.route_value}` : ""}`;
   const hasTripInvoice = Boolean(formData.trip_invoice);
@@ -328,7 +328,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
                     try {
                         const result = await extractDocumentInfo(preparedBase64, mimeType);
                         extractedPassengers = result.passengers || [];
-                        extractedTrip = result.trip || {};
+                        extractedTrip = (result as any).trip || {};
                         break;
                     } catch (err: any) {
                         const retryAfter = Number(err?.retryAfterSeconds || 0);
@@ -537,14 +537,9 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
   const printTripSheet = async () => {
     if (!formData.name) return showToast(t.savePrintErr, "error");
     try {
-      await FrappeClient.printDoc('Trip', formData.name, 'Trip');
+      await printLocalTrip(formData);
     } catch (err: any) {
-      try {
-        await printLocalTrip(formData);
-        showToast("Backend print unavailable. Used local trip print template.", "success");
-      } catch (fallbackErr: any) {
-        showToast(fallbackErr?.message || err?.message || "Failed to print trip", "error");
-      }
+      showToast(err?.message || "Failed to print trip", "error");
     }
   };
 
