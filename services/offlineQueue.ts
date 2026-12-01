@@ -1,15 +1,16 @@
-import type { Trip } from "../types";
+import type { Trip, VehicleInspectionLog } from "../types";
 
 const DB_NAME = "celtech-tms-offline";
 const DB_VERSION = 1;
 const STORE_QUEUE = "queue";
 const STORE_MODELS = "models";
 const LOCAL_PREFIX = "LOCAL-TRIP-";
+const LOCAL_INSPECTION_PREFIX = "LOCAL-INSPECTION-";
 
 export type OfflineQueueItem = {
   id: string;
-  type: "trip-save";
-  doc: Trip;
+  type: "trip-save" | "inspection-save";
+  doc: Trip | VehicleInspectionLog;
   attempts: number;
   created_at: string;
   updated_at: string;
@@ -24,7 +25,7 @@ type CachedModelItem = {
   updated_at: string;
 };
 
-type SaveTripFn = (doctype: "Trip", doc: Trip) => Promise<Trip>;
+type SaveDocFn = (doctype: "Trip" | "Vehicle Inspection Log", doc: any) => Promise<any>;
 
 function hasIndexedDb() {
   return typeof window !== "undefined" && "indexedDB" in window;
@@ -161,7 +162,32 @@ export async function getOfflineQueueItems(): Promise<OfflineQueueItem[]> {
 }
 
 export async function getQueuedTrips(): Promise<Trip[]> {
-  return (await getOfflineQueueItems()).filter((item) => item.type === "trip-save").map((item) => item.doc);
+  return (await getOfflineQueueItems()).filter((item) => item.type === "trip-save").map((item) => item.doc as Trip);
+}
+
+export async function getQueuedInspections(): Promise<VehicleInspectionLog[]> {
+  return (await getOfflineQueueItems()).filter((item) => item.type === "inspection-save").map((item) => item.doc as VehicleInspectionLog);
+}
+
+export async function queueInspectionSave(inspection: VehicleInspectionLog, error?: unknown): Promise<VehicleInspectionLog> {
+  const now = new Date().toISOString();
+  const id = inspection.name || `${LOCAL_INSPECTION_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const doc = { ...inspection, name: id };
+  const existing = await withStore<OfflineQueueItem>(STORE_QUEUE, "readonly", (store) => store.get(id));
+  const item: OfflineQueueItem = {
+    id,
+    type: "inspection-save",
+    doc,
+    attempts: existing?.attempts || 0,
+    created_at: existing?.created_at || now,
+    updated_at: now,
+    last_error: error ? String((error as any)?.message || error).slice(0, 500) : existing?.last_error,
+  };
+
+  await withStore(STORE_QUEUE, "readwrite", (store) => store.put(item));
+  await cacheDoc("Vehicle Inspection Log", id, doc);
+  emitQueueChanged();
+  return doc;
 }
 
 export async function getOfflineQueueCount() {
@@ -239,15 +265,20 @@ export async function getCachedCurrentUser() {
   return getCachedDoc("User Session", "current");
 }
 
-export async function syncOfflineQueue(saveTrip: SaveTripFn) {
+export async function syncOfflineQueue(saveDoc: SaveDocFn) {
   const items = await getOfflineQueueItems();
   const result = { attempted: 0, synced: 0, failed: 0, errors: [] as string[] };
 
   for (const item of items) {
-    if (item.type !== "trip-save") continue;
     result.attempted += 1;
     try {
-      await saveTrip("Trip", prepareTripForSync(item.doc));
+      if (item.type === "trip-save") {
+        await saveDoc("Trip", prepareTripForSync(item.doc as Trip));
+      } else {
+        const inspection = { ...(item.doc as VehicleInspectionLog) };
+        if (inspection.name?.startsWith(LOCAL_INSPECTION_PREFIX)) delete inspection.name;
+        await saveDoc("Vehicle Inspection Log", inspection);
+      }
       await removeOfflineQueueItem(item.id);
       result.synced += 1;
     } catch (error) {
