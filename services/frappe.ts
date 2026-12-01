@@ -4,7 +4,8 @@
 
 import { sanitizePassengerPayload } from "./documentType.js";
 import type { TripInvoice } from "../types";
-import { cacheCurrentUser, cacheDoc, cacheList, getCachedCurrentUser, getCachedDoc, getCachedList, getQueuedTrips, isOfflineSaveCandidate } from "./offlineQueue";
+import { cacheCurrentUser, cacheDoc, cacheList, getCachedCurrentUser, getCachedDoc, getCachedList, getQueuedTrips, getQueuedInspections, isOfflineSaveCandidate } from "./offlineQueue";
+import { matchesInspectionFilters } from "./inspection.js";
 
 const CREATE_TRIP_INVOICE_METHOD =
   "tms.transport_management_system.doctype.trip_invoice.trip_invoice.create_trip_invoice_from_trip";
@@ -180,7 +181,7 @@ export class FrappeClient {
       this.getMyList("Staff", {}, ["name", "vehicle_assigned", "email", "driver", "company_name", "is_driver"], 500),
       this.getMyList("Trip Invoice", {}, ["name", "creation", "invoice_date", "trip", "status", "grand_total", "invoice_passenger_name", "invoice_passenger_mobile", "trip_route", "from_location", "to_location"], 500),
       this.getMyList("Vehicle Inspection Log", {}, ["name", "creation", "inspection_date", "driver", "vehicle", "modified"], 500),
-      this.getMyList("Vehicle Inspection Checklist Item", { is_active: 1 }, ["name", "item", "category", "sort_order", "is_active"], 500),
+      this.getList("Vehicle Inspection Checklist Item", { is_active: 1 }, ["name", "item", "category", "sort_order", "is_active"], 500),
       this.getPaymentStatus(),
     ]);
   }
@@ -219,13 +220,19 @@ export class FrappeClient {
         const queuedTrips = await getQueuedTrips().catch(() => []);
         rows = [...queuedTrips, ...rows.filter((row: any) => !queuedTrips.some((trip: any) => trip.name && trip.name === row.name))];
       }
+      if (doctype === "Vehicle Inspection Log") {
+        const queued = (await getQueuedInspections().catch(() => [])).filter((row) => matchesInspectionFilters(row, filters));
+        rows = [...queued, ...rows.filter((row: any) => !queued.some((local) => local.name === row.name))];
+      }
       await cacheList(doctype, params, rows).catch(() => {});
       return { ...res, message: rows };
     } catch (error) {
       if (!isOfflineSaveCandidate(error)) throw error;
       const cachedRows = await getCachedList(doctype, params).catch(() => []);
-      const queuedTrips = doctype === "Trip" ? await getQueuedTrips().catch(() => []) : [];
-      return { message: [...queuedTrips, ...cachedRows.filter((row: any) => !queuedTrips.some((trip: any) => trip.name && trip.name === row.name))], offline: true };
+      const queued = doctype === "Trip" ? await getQueuedTrips().catch(() => [])
+        : doctype === "Vehicle Inspection Log" ? await getQueuedInspections().catch(() => []) : [];
+      const rows = [...queued, ...cachedRows.filter((row: any) => !queued.some((doc: any) => doc.name && doc.name === row.name))];
+      return { message: doctype === "Vehicle Inspection Log" ? rows.filter((row) => matchesInspectionFilters(row, filters)) : rows, offline: true };
     }
   }
 
@@ -268,6 +275,10 @@ export class FrappeClient {
   }
 
   static async getDoc(doctype: string, name: string) {
+    if (name.startsWith('LOCAL-INSPECTION-')) {
+      const cached = await getCachedDoc(doctype, name);
+      if (cached) return { message: cached, offline: true };
+    }
     try {
       const res = await this.fetch("frappe.client.get", { doctype, name });
       await cacheDoc(doctype, name, res.message).catch(() => {});
@@ -433,8 +444,11 @@ export class FrappeClient {
     }
   }
 
-  static async setSubscriptionAmount(amount: number) {
-    const res = await this.fetch("tms.api.subscription.set_subscription_amount", { amount }, { method: "POST" });
+  static async setSubscriptionAmount(amount: number, monthlyCredits: number) {
+    const res = await this.fetch("tms.api.subscription.set_subscription_amount", {
+      amount,
+      monthly_credits: monthlyCredits,
+    }, { method: "POST" });
     return res.message;
   }
 
@@ -507,6 +521,9 @@ export class FrappeClient {
     }
 
     const html = await response.text();
+    if (doctype === "Trip" && !html.includes("عقد نقل ركاب بالحافلات")) {
+      throw new Error("Trip print is missing the required agreement page");
+    }
     const frame = document.createElement("iframe");
     frame.style.position = "fixed";
     frame.style.right = "0";
