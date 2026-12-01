@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Trip, Language, VehicleInspectionLog } from './types';
+import { Trip, Language, User, VehicleInspectionLog } from './types';
 import { AuthProvider, useAuth } from './components/AuthContext';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
@@ -245,6 +245,7 @@ function AppContent() {
           <VehicleInspectionForm
             lang={lang}
             inspection={selectedInspection as VehicleInspectionLog}
+            user={user}
             onBack={() => { setCurrentView('dashboard'); setSelectedInspection(null); syncPath('inspection'); }}
             onSave={() => { setCurrentView('dashboard'); syncPath('inspection'); }}
           />
