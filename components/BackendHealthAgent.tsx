@@ -75,7 +75,7 @@ export default function BackendHealthAgent() {
       <div className="text-xs font-black uppercase tracking-[0.18em]">{state === "offline" ? "Backend Offline Mode" : "Offline Sync Agent"}</div>
       <div className="mt-1 text-sm font-semibold">
         {state === "offline"
-          ? "Frappe is not reachable. Trips can be saved locally and printed with the local template."
+            ? "Frappe is not reachable. Trips and inspections can be saved locally for automatic sync."
           : syncing
             ? "Syncing locally saved records to Frappe."
             : `${pendingCount} locally saved record(s) waiting to sync.`}
