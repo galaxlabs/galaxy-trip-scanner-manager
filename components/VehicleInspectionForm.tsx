@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Language,
   Staff,
+  User,
   VehicleInspectionChecklistItem,
   VehicleInspectionItem,
   VehicleInspectionLog,
@@ -9,18 +10,21 @@ import {
 import { FrappeClient } from '../services/frappe';
 import { translations } from '../translations';
 import { saudiTodayKey } from '../services/time';
+import { isOfflineSaveCandidate, queueInspectionSave } from '../services/offlineQueue';
+import { findDailyInspection } from '../services/inspection.js';
 
 interface VehicleInspectionFormProps {
   inspection?: VehicleInspectionLog | null;
   onBack: () => void;
   onSave: () => void;
   lang: Language;
+  user?: User | null;
 }
 
 const SOUND = 'Sound | سليم';
 const UNSOUND = 'Unsound | غير سليم';
 
-const VehicleInspectionForm: React.FC<VehicleInspectionFormProps> = ({ inspection, onBack, onSave: _onSave, lang }) => {
+const VehicleInspectionForm: React.FC<VehicleInspectionFormProps> = ({ inspection, onBack, onSave, lang, user }) => {
   const [formData, setFormData] = useState<VehicleInspectionLog>(inspection || {
     naming_series: 'VIL-.YYYY.-.#####',
     inspection_date: saudiTodayKey(),
@@ -37,14 +41,24 @@ const VehicleInspectionForm: React.FC<VehicleInspectionFormProps> = ({ inspectio
 
   useEffect(() => {
     const fetchData = async () => {
+      setLoading(true);
       try {
         const [staffRes, checklistRes] = await Promise.all([
-          FrappeClient.getMyList('Staff', { is_driver: 1 }, ['name', 'vehicle_assigned']),
-          FrappeClient.getMyList('Vehicle Inspection Checklist Item', { is_active: 1 }, ['name', 'item', 'category', 'sort_order']),
+          FrappeClient.getMyList('Staff', { is_driver: 1 }, ['name', 'vehicle_assigned', 'email', 'driver', 'company_name', 'is_driver']),
+          FrappeClient.getList('Vehicle Inspection Checklist Item', { is_active: 1 }, ['name', 'item', 'category', 'sort_order', 'is_active'], 100),
         ]);
 
-        setStaff(staffRes.message || []);
-        setChecklist(checklistRes.message || []);
+        const allStaff: Staff[] = staffRes.message || [];
+        const profileStaff = user?.staff;
+        const currentStaff = profileStaff
+          ? allStaff.find((row) => row.name === profileStaff.name || row.email === user?.email) || profileStaff
+          : undefined;
+        const availableStaff = currentStaff && !allStaff.some((row) => row.name === currentStaff.name)
+          ? [currentStaff, ...allStaff]
+          : allStaff;
+        const checklistRows = checklistRes.message || [];
+        setStaff(availableStaff);
+        setChecklist(checklistRows);
 
         if (inspection?.name) {
           const fullDoc = await FrappeClient.getDoc('Vehicle Inspection Log', inspection.name);
@@ -61,16 +75,37 @@ const VehicleInspectionForm: React.FC<VehicleInspectionFormProps> = ({ inspectio
           return;
         }
 
+        if (currentStaff?.name && currentStaff.vehicle_assigned) {
+          const date = inspection?.inspection_date || saudiTodayKey();
+          const existing = await FrappeClient.getMyList('Vehicle Inspection Log', {
+            driver: currentStaff.name, vehicle: currentStaff.vehicle_assigned, inspection_date: date,
+          }, ['name', 'driver', 'vehicle', 'inspection_date'], 50);
+          const daily = findDailyInspection(existing.message || [], currentStaff.name, currentStaff.vehicle_assigned, date);
+          if (daily?.name) {
+            const full = await FrappeClient.getDoc('Vehicle Inspection Log', daily.name);
+            setFormData(full.message);
+            showToast('Today’s inspection already exists. You can edit or print it.', 'success');
+            return;
+          }
+        }
+
         setFormData((prev) => ({
           ...prev,
-          items: buildChecklistRows(checklistRes.message || []),
+          inspection_date: prev.inspection_date || saudiTodayKey(),
+          driver: prev.driver || currentStaff?.name || '',
+          driver_name_text: prev.driver_name_text || currentStaff?.name || '',
+          vehicle: prev.vehicle || currentStaff?.vehicle_assigned || '',
+          items: buildChecklistRows(checklistRows),
         }));
-      } catch (err) {
+      } catch (err: any) {
         console.error(err);
+        showToast(err?.message || 'Could not load inspection', 'error');
+      } finally {
+        setLoading(false);
       }
     };
     fetchData();
-  }, [inspection]);
+  }, [inspection, user]);
 
   const buildChecklistRows = (rows: VehicleInspectionChecklistItem[]): VehicleInspectionItem[] => {
     return rows
@@ -128,6 +163,18 @@ const VehicleInspectionForm: React.FC<VehicleInspectionFormProps> = ({ inspectio
 
     setLoading(true);
     try {
+      if (!formData.name) {
+        const existing = await FrappeClient.getMyList('Vehicle Inspection Log', {
+          driver: formData.driver, vehicle: formData.vehicle, inspection_date: formData.inspection_date,
+        }, ['name', 'driver', 'vehicle', 'inspection_date'], 50);
+        const daily = findDailyInspection(existing.message || [], formData.driver, formData.vehicle, formData.inspection_date);
+        if (daily?.name) {
+          setFormData((await FrappeClient.getDoc('Vehicle Inspection Log', daily.name)).message);
+          setIsDirty(false);
+          showToast('Today’s inspection already exists. Opened the saved record.', 'success');
+          return;
+        }
+      }
       const payload: VehicleInspectionLog = {
         ...formData,
         items: formData.items.map((row) => ({
@@ -142,15 +189,24 @@ const VehicleInspectionForm: React.FC<VehicleInspectionFormProps> = ({ inspectio
       });
       setIsDirty(false);
       showToast(t.inspectionSaved, 'success');
+      onSave();
     } catch (err: any) {
-      showToast(err.message || 'Error', 'error');
+      if (isOfflineSaveCandidate(err)) {
+        const queued = await queueInspectionSave(formData, err);
+        setFormData(queued);
+        setIsDirty(false);
+        showToast('Inspection saved offline and will sync automatically.', 'success');
+        onSave();
+      } else {
+        showToast(err.message || 'Error', 'error');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   const handlePrint = () => {
-    if (!formData.name) return showToast(t.savePrintErr, 'error');
+    if (!formData.name || formData.name.startsWith('LOCAL-INSPECTION-')) return showToast(t.savePrintErr, 'error');
     window.open(FrappeClient.getPrintUrl('Vehicle Inspection Log', formData.name, 'Vehicle Inspection'), '_blank');
   };
 
@@ -172,7 +228,7 @@ const VehicleInspectionForm: React.FC<VehicleInspectionFormProps> = ({ inspectio
           <p className="text-[11px] font-black text-slate-900 truncate uppercase tracking-tight">{formData.name || t.draftRecord}</p>
         </div>
         <div className="flex items-center gap-1.5">
-          {formData.name && (
+          {formData.name && !formData.name.startsWith('LOCAL-INSPECTION-') && (
             <button onClick={handlePrint} className="w-10 h-10 flex items-center justify-center text-indigo-600 bg-indigo-50 rounded-2xl active:scale-90 transition-all">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
             </button>
