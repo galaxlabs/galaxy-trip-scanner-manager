@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Language } from '../types';
+import { saudiTodayKey } from '../services/time';
 
 interface ExpenseCaptureDemoProps {
   lang: Language;
@@ -18,7 +19,7 @@ const ExpenseCaptureDemo: React.FC<ExpenseCaptureDemoProps> = ({ lang }) => {
     driver: '',
     trip: '',
     rentalContract: '',
-    expenseDate: new Date().toISOString().slice(0, 10),
+    expenseDate: saudiTodayKey(),
     paidBy: paidByOptions[0],
   });
   const [expenseType, setExpenseType] = useState(expenseTypes[0]);
@@ -26,7 +27,7 @@ const ExpenseCaptureDemo: React.FC<ExpenseCaptureDemoProps> = ({ lang }) => {
     supplierName: '',
     supplierVatNumber: '',
     externalInvoiceNumber: '',
-    invoiceDate: new Date().toISOString().slice(0, 10),
+    invoiceDate: saudiTodayKey(),
   });
   const [vatIncluded, setVatIncluded] = useState(true);
   const [vatRate, setVatRate] = useState(15);

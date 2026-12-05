@@ -18,6 +18,10 @@ function toFileProxyUrl(rawValue, baseUrl) {
     return `/api/file?path=${encodeURIComponent(value)}`;
   }
 
+  if (value.startsWith("/assets/") || value.startsWith("/website_script.js")) {
+    return new URL(value, baseUrl).toString();
+  }
+
   try {
     const parsed = new URL(value, baseUrl);
     const base = new URL(baseUrl);
@@ -40,6 +44,43 @@ function rewriteAssetLinks(html, baseUrl) {
     if (rewritten === value) return match;
     return `${attr}="${rewritten}"`;
   });
+}
+
+export function injectPrintCleanupCss(html) {
+  const css = `
+    <style>
+      .action-banner,
+      .print-hide,
+      [href*="download_pdf"],
+      [onclick*="window.print"] {
+        display: none !important;
+      }
+      #tms-print-toolbar { display: flex !important; position: sticky; top: 0; z-index: 9999; gap: 12px; justify-content: center; padding: 12px; background: #172033; }
+      #tms-print-toolbar button { display: inline-block !important; border: 0; border-radius: 8px; background: #2563eb; color: white; padding: 12px 24px; font: bold 16px Arial,sans-serif; cursor: pointer; }
+      @media screen and (max-width: 700px) {
+        .print-format { width: 100% !important; min-width: 0 !important; padding: 12px !important; }
+        .inspection-print { width: 100%; overflow-x: auto; }
+      }
+      @media print {
+        #tms-print-toolbar, #tms-print-toolbar button,
+        .action-banner,
+        .print-hide,
+        [href*="download_pdf"],
+        [onclick*="window.print"] {
+          display: none !important;
+        }
+        body {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+      }
+    </style>`;
+
+  const toolbar = `<div id="tms-print-toolbar"><button type="button" onclick="window.print()">Print / طباعة / پرنٹ</button></div>`;
+  const styled = html.includes("</head>") ? html.replace("</head>", `${css}\n</head>`) : `${css}${html}`;
+  return /<body\b[^>]*>/i.test(styled)
+    ? styled.replace(/<body\b[^>]*>/i, (body) => `${body}${toolbar}`)
+    : `${toolbar}${styled}`;
 }
 
 function isTripInvoiceReceiptFormat(format) {
@@ -152,7 +193,7 @@ export default async function handler(req, res) {
     });
 
     const html = await frappeRes.text();
-    const patchedHtml = rewriteAssetLinks(html, BASE_URL);
+    const patchedHtml = injectPrintCleanupCss(rewriteAssetLinks(html, BASE_URL));
 
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET,OPTIONS");

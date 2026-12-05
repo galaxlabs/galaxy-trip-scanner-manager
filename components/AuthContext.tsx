@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { FrappeClient } from '../services/frappe';
+import { cacheCurrentUser, getCachedCurrentUser, isOfflineSaveCandidate } from '../services/offlineQueue';
 
 interface CompanyData {
   company_code?: string;
@@ -44,6 +45,7 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  continueOffline: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -53,32 +55,54 @@ const AuthContext = createContext<AuthContextType>({
   login: async () => {},
   logout: async () => {},
   refresh: async () => {},
+  continueOffline: async () => {},
 });
+
+function toUser(profile: any): User {
+  return {
+    ...profile,
+    user: profile.user || profile.username || profile.name,
+    username: profile.username || profile.user || profile.name,
+    name: profile.name || profile.username || profile.user,
+    full_name: profile.full_name || profile.username || profile.user || profile.name,
+    email: profile.email,
+    roles: profile.roles || [],
+  };
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
+    const stored = localStorage.getItem('frappe_user');
+    const portalToken = localStorage.getItem('frappe_portal_token');
     try {
-      const stored = localStorage.getItem('frappe_user');
-      const portalToken = localStorage.getItem('frappe_portal_token');
       if (stored && portalToken) {
         const parsed = JSON.parse(stored);
-        setUser({
-          user: parsed.username || parsed.name,
-          username: parsed.username || parsed.name,
-          name: parsed.name || parsed.username,
-          full_name: parsed.full_name || parsed.username,
-          email: parsed.email,
-          roles: parsed.roles || [],
-        });
+        const session = await FrappeClient.validatePortalSession();
+        if (!session?.user) {
+          FrappeClient.clearStoredSession();
+          setUser(null);
+          return;
+        }
+        const completeProfile = { ...parsed, ...session };
+        setUser(toUser(completeProfile));
+        await cacheCurrentUser(completeProfile).catch(() => {});
+        void FrappeClient.primeOfflineCache();
       } else {
-        localStorage.removeItem('frappe_user');
-        localStorage.removeItem('frappe_portal_token');
+        FrappeClient.clearStoredSession();
         setUser(null);
       }
-    } catch {
+    } catch (error) {
+      if (stored && portalToken && isOfflineSaveCandidate(error)) {
+        const parsed = JSON.parse(stored);
+        const cached = await getCachedCurrentUser().catch(() => null);
+        const offlineUser = cached || parsed;
+        setUser(toUser(offlineUser));
+        return;
+      }
+      FrappeClient.clearStoredSession();
       setUser(null);
     } finally {
       setLoading(false);
@@ -86,27 +110,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const handleAuthExpired = () => {
+      FrappeClient.clearStoredSession();
+      setUser(null);
+    };
+    window.addEventListener('frappe-auth-expired', handleAuthExpired);
     const stored = localStorage.getItem('frappe_user');
     const portalToken = localStorage.getItem('frappe_portal_token');
     if (stored && portalToken) {
       refresh();
     } else {
-      localStorage.removeItem('frappe_user');
-      localStorage.removeItem('frappe_portal_token');
+      FrappeClient.clearStoredSession();
       setLoading(false);
     }
+    return () => window.removeEventListener('frappe-auth-expired', handleAuthExpired);
   }, [refresh]);
 
   const login = useCallback(async (username: string, password: string) => {
     const userData = await FrappeClient.login(username, password);
-    setUser({
-      user: userData.username || userData.name,
-      username: userData.username || userData.name,
-      name: userData.name || userData.username,
-      full_name: userData.full_name || userData.username,
-      email: userData.email,
-      roles: userData.roles || [],
-    });
+    await cacheCurrentUser(userData).catch(() => {});
+    setUser(toUser(userData));
+  }, []);
+
+  const continueOffline = useCallback(async () => {
+    const cached = await FrappeClient.restoreOfflineSession();
+    if (!cached) throw new Error('No saved offline session is available. Login online once first.');
+    setUser(toUser(cached));
   }, []);
 
   const logout = useCallback(async () => {
@@ -117,7 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, loading, isAuthenticated: !!user,
-      login, logout, refresh,
+      login, logout, refresh, continueOffline,
     }}>
       {children}
     </AuthContext.Provider>

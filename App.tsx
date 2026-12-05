@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Trip, Language, VehicleInspectionLog } from './types';
+import { Trip, Language, User, VehicleInspectionLog } from './types';
 import { AuthProvider, useAuth } from './components/AuthContext';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
@@ -10,17 +10,23 @@ import VehicleInspectionForm from './components/VehicleInspectionForm';
 import FeedbackPage from './components/FeedbackPage';
 import ExpenseCaptureDemo from './components/ExpenseCaptureDemo';
 import DriverVatDashboard from './components/DriverVatDashboard';
+import SubscriptionAdminPage from './components/SubscriptionAdminPage';
+import DiagnosticsPage from './components/DiagnosticsPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import { Layout } from './components/Layout';
 import PaymentStatusGate from './components/PaymentStatusGate';
 import { FrappeClient } from './services/frappe';
+import BackendHealthAgent from './components/BackendHealthAgent';
+import { saudiTodayKey } from './services/time';
 
-type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'expense_demo' | 'feedback';
+type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback';
 type CurrentView = 'dashboard' | 'create' | 'edit';
-type NavigationTarget = CurrentView | ActiveModule | 'home' | 'trips' | 'trip_invoices' | 'inspections';
+type NavigationTarget = CurrentView | ActiveModule | 'home' | 'trips' | 'trip_invoices' | 'inspections' | 'subscriptions';
 
 function moduleFromPath(pathname: string): ActiveModule {
   if (pathname === '/dashboard/driver-vat') return 'driver_vat';
+  if (pathname === '/admin/subscriptions') return 'subscription_admin';
+  if (pathname === '/admin/diagnostics') return 'diagnostics';
   if (pathname === '/expenses/demo') return 'expense_demo';
   if (pathname === '/feedback') return 'feedback';
   if (pathname.startsWith('/trip-invoices')) return 'trip_invoice';
@@ -31,6 +37,8 @@ function moduleFromPath(pathname: string): ActiveModule {
 function moduleToPath(module: ActiveModule): string {
   switch (module) {
     case 'driver_vat': return '/dashboard/driver-vat';
+    case 'subscription_admin': return '/admin/subscriptions';
+    case 'diagnostics': return '/admin/diagnostics';
     case 'expense_demo': return '/expenses/demo';
     case 'feedback': return '/feedback';
     case 'trip_invoice': return '/trip-invoices';
@@ -40,13 +48,26 @@ function moduleToPath(module: ActiveModule): string {
 }
 
 function AppContent() {
-  const { user, loading, login, logout, refresh } = useAuth();
+  const { user, loading, logout, refresh, continueOffline } = useAuth();
   const [activeModule, setActiveModule] = useState<ActiveModule>(() => moduleFromPath(window.location.pathname));
   const [currentView, setCurrentView] = useState<CurrentView>('dashboard');
   const [selectedTrip, setSelectedTrip] = useState<Partial<Trip> | null>(null);
   const [selectedInspection, setSelectedInspection] = useState<Partial<VehicleInspectionLog> | null>(null);
   const [lang, setLang] = useState<Language>('en');
   const [paymentStatus, setPaymentStatus] = useState<any>(null);
+  const isAdmin = user?.user === 'Administrator' || user?.username === 'Administrator' || user?.roles?.includes('Administrator') || user?.roles?.includes('System Manager');
+  const [softNotice, setSoftNotice] = useState<string | null>(null);
+
+  // Unpaid accounts are never blocked: every button press shows a short soft notice.
+  useEffect(() => {
+    if (!paymentStatus?.unpaid || !paymentStatus?.notice) return;
+    const onAnyClick = () => {
+      setSoftNotice(paymentStatus.notice);
+      window.setTimeout(() => setSoftNotice(null), 3500);
+    };
+    document.addEventListener('click', onAnyClick, true);
+    return () => document.removeEventListener('click', onAnyClick, true);
+  }, [paymentStatus]);
 
   useEffect(() => {
     const savedLang = localStorage.getItem('app_lang') as Language;
@@ -63,7 +84,7 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    if (!user) {
+    if (!user || isAdmin) {
       setPaymentStatus(null);
       return;
     }
@@ -77,7 +98,7 @@ function AppContent() {
         console.error('Payment status failed', err);
       });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, isAdmin]);
 
   const syncPath = (module: ActiveModule) => {
     const nextPath = moduleToPath(module);
@@ -87,7 +108,15 @@ function AppContent() {
   };
 
   const handleLogin = async (userData: User) => {
-    await refresh();
+    if (!navigator.onLine) {
+      await continueOffline();
+      return;
+    }
+    try {
+      await refresh();
+    } catch {
+      await continueOffline();
+    }
   };
 
   const handleLogout = () => {
@@ -119,7 +148,7 @@ function AppContent() {
   const startNewInspection = (initialData?: Partial<VehicleInspectionLog>) => {
     setSelectedInspection(initialData || {
       naming_series: 'VIL-.YYYY.-.#####',
-      inspection_date: new Date().toISOString().split('T')[0],
+      inspection_date: saudiTodayKey(),
       auto_fill_checklist: 1,
       items: [],
     });
@@ -143,7 +172,9 @@ function AppContent() {
     if (view === 'trips') { activateModule('trip'); return; }
     if (view === 'trip_invoices') { activateModule('trip_invoice'); return; }
     if (view === 'inspections') { activateModule('inspection'); return; }
-    if (view === 'driver_vat' || view === 'expense_demo' || view === 'feedback') {
+    if (view === 'subscriptions') { if (isAdmin) activateModule('subscription_admin'); return; }
+    if (view === 'driver_vat' || view === 'subscription_admin' || view === 'diagnostics' || view === 'expense_demo' || view === 'feedback') {
+      if ((view === 'subscription_admin' || view === 'diagnostics') && !isAdmin) return;
       activateModule(view); return;
     }
     if (view === 'create') {
@@ -179,13 +210,13 @@ function AppContent() {
       onNavigate={handleNavigate}
       currentView={currentView}
       activeModule={activeModule}
+      isAdmin={Boolean(isAdmin)}
     >
+      <BackendHealthAgent />
       <ProtectedRoute requiredCompany>
-        {paymentStatus?.blocked ? (
-          <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} blockedOnly />
-        ) : (
+        (
           <>
-            <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} />
+            {!isAdmin && <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} />}
         {activeModule === 'trip' && currentView === 'dashboard' && (
           <Dashboard
             lang={lang}
@@ -224,14 +255,22 @@ function AppContent() {
           <VehicleInspectionForm
             lang={lang}
             inspection={selectedInspection as VehicleInspectionLog}
+            user={user}
             onBack={() => { setCurrentView('dashboard'); setSelectedInspection(null); syncPath('inspection'); }}
             onSave={() => { setCurrentView('dashboard'); syncPath('inspection'); }}
           />
         )}
         {activeModule === 'driver_vat' && <DriverVatDashboard lang={lang} user={user} />}
+        {activeModule === 'subscription_admin' && isAdmin && <SubscriptionAdminPage />}
+        {activeModule === 'diagnostics' && isAdmin && <DiagnosticsPage />}
         {activeModule === 'expense_demo' && <ExpenseCaptureDemo lang={lang} />}
         {activeModule === 'feedback' && <FeedbackPage lang={lang} />}
           </>
+        )}
+        {softNotice && (
+          <div className="fixed bottom-4 left-4 right-4 z-50 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900 shadow-lg">
+            {softNotice}
+          </div>
         )}
       </ProtectedRoute>
     </Layout>

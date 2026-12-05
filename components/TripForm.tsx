@@ -1,11 +1,14 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Trip, Route, Staff, Passenger, Language, TripInvoice } from '../types';
+import { Trip, Route, Staff, Passenger, Language, TripInvoice, User } from '../types';
 import { FrappeClient, isFrappeCheckEnabled } from '../services/frappe';
 import { extractDocumentInfo } from '../services/geminiService';
 import { translations } from '../translations';
 import TripInvoiceForm from './TripInvoiceForm';
 import { getVisibleRoutes, isDefaultRoute } from '../services/routeSearch.js';
+import { printLocalTrip } from '../services/localPrint';
+import { isOfflineSaveCandidate, queueTripSave } from '../services/offlineQueue';
+import { saudiTodayKey } from '../services/time';
 
 interface TripFormProps {
   trip?: Trip | null;
@@ -25,7 +28,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
   const [formData, setFormData] = useState<Trip>(trip || {
     trip_status: 'Scheduled',
     passengers: [],
-    departure: new Date().toISOString().split('T')[0],
+    departure: saudiTodayKey(),
     billing_mode: "Route Amount",
     vat_mode: "Included",
     vat_rate: 15,
@@ -52,7 +55,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
   const formDataRef = useRef<Trip>(formData);
   const isSavingRef = useRef(false);
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const normalizeVatMode = (value?: string) => value === "Manual VAT" ? "Excluded" : (value || "Included");
+  const normalizeVatMode = (value?: string): NonNullable<Trip['vat_mode']> => value === "Manual VAT" ? "Excluded" : (value || "Included") as NonNullable<Trip['vat_mode']>;
   const getRouteLabel = (route: Route) =>
     `${route.from_place_full || route.name} -> ${route.to_place_full || ""}${route.route_value ? ` | ${route.route_value}` : ""}`;
   const hasTripInvoice = Boolean(formData.trip_invoice);
@@ -231,7 +234,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
         ...formData,
         name: undefined, 
         trip_status: 'Scheduled',
-        departure: new Date().toISOString().split('T')[0],
+        departure: saudiTodayKey(),
     };
     setFormData(duplicateData);
     setIsDirty(true);
@@ -247,7 +250,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
         to_location: formData.from_location,
         is_return_trip: 1,
         trip_status: 'Scheduled',
-        departure: new Date().toISOString().split('T')[0],
+        departure: saudiTodayKey(),
     };
 
     const matchingRoute = routes.find(r => 
@@ -325,7 +328,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
                     try {
                         const result = await extractDocumentInfo(preparedBase64, mimeType);
                         extractedPassengers = result.passengers || [];
-                        extractedTrip = result.trip || {};
+                        extractedTrip = (result as any).trip || {};
                         break;
                     } catch (err: any) {
                         const retryAfter = Number(err?.retryAfterSeconds || 0);
@@ -413,7 +416,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
           "error"
         );
     } else {
-        showToast(t.syncSuccess, "success");
+        showToast("Scanner data saved locally. It will sync to Frappe automatically.", "success");
     }
   };
 
@@ -437,6 +440,20 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
       showToast(err.message || "Failed to create invoice", "error");
     } finally {
       setInvoiceLoading(false);
+    }
+  };
+
+  const autoCreateTripInvoice = async (tripName: string) => {
+    try {
+      const result = await FrappeClient.createTripInvoiceFromTrip(tripName, 'Trip');
+      if (result?.trip_invoice) {
+        const invoice = await FrappeClient.getTripInvoice(result.trip_invoice).catch(() => null);
+        if (invoice) setTripInvoice(invoice);
+        setFormData(prev => ({ ...prev, trip_invoice_created: 1, trip_invoice: result.trip_invoice }));
+      }
+    } catch (err: any) {
+      // Server already creates the invoice on save; a repeat is refused harmlessly.
+      console.warn('Auto trip invoice', err?.message || err);
     }
   };
 
@@ -465,11 +482,30 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
       formDataRef.current = savedDoc;
       setIsDirty(false);
       if (showSuccess) showToast(t.syncSuccess, "success");
-      if (savedDoc?.name && !tripInvoiceAlreadyCreated) {
-        setShowInvoiceDialog(true);
+      if (savedDoc?.name && !tripInvoiceAlreadyCreated && !savedDoc.trip_invoice_created) {
+        // Invoice is created automatically (single Trip invoice); no prompt for the staff member.
+        autoCreateTripInvoice(savedDoc.name);
       }
       return savedDoc;
     } catch (err: any) {
+      if (isOfflineSaveCandidate(err)) {
+        try {
+          const queuedDoc = await queueTripSave({
+            ...formData,
+            billing_mode: "Route Amount",
+            vat_mode: normalizeVatMode(formData.vat_mode),
+            vat_rate: 15,
+          }, err);
+          setFormData(queuedDoc);
+          formDataRef.current = queuedDoc;
+          setIsDirty(false);
+          showToast("Backend offline. Trip saved locally and will sync automatically.", "success");
+          return queuedDoc;
+        } catch (queueErr: any) {
+          showToast(queueErr?.message || "Offline save failed", "error");
+          return null;
+        }
+      }
       showToast(err.message || "Error", "error");
       return null;
     } finally {
@@ -489,17 +525,19 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
 
   const autoSaveTripAfterScan = async () => {
     const nextTrip = formDataRef.current;
-    if (!nextTrip.name || !nextTrip.driver || !nextTrip.trip_route) return;
+    if (!nextTrip.driver || !nextTrip.trip_route) return;
 
     try {
-      const savedDoc = await FrappeClient.saveDoc('Trip', {
+      const queuedDoc = await queueTripSave({
         ...nextTrip,
         billing_mode: "Route Amount",
         vat_mode: normalizeVatMode(nextTrip.vat_mode),
         vat_rate: 15,
       });
-      setFormData(savedDoc);
+      setFormData(queuedDoc);
+      formDataRef.current = queuedDoc;
       setIsDirty(false);
+      window.dispatchEvent(new CustomEvent("offline-sync-requested"));
     } catch (err) {
       console.error("Auto-save after OCR failed", err);
       setIsDirty(true);
@@ -511,9 +549,13 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
     window.open(FrappeClient.getPrintUrl('Trip Invoice', tripInvoice.name, 'Trip Invoice POS'), '_blank');
   };
 
-  const printTripSheet = () => {
+  const printTripSheet = async () => {
     if (!formData.name) return showToast(t.savePrintErr, "error");
-    window.open(FrappeClient.getPrintUrl('Trip', formData.name, 'Trip'), '_blank');
+    try {
+      await printLocalTrip(formData);
+    } catch (err: any) {
+      showToast(err?.message || "Failed to print trip", "error");
+    }
   };
 
   const createTripInvoice = async () => {

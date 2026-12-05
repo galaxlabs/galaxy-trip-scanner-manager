@@ -39,6 +39,7 @@ export interface Trip {
   duration_minutes?: number;
   is_return_trip?: number;
   date?: string;
+  hijri_date?: string;
 }
 
 export interface Passenger {
@@ -119,6 +120,10 @@ export interface Route {
 export interface Staff {
   name: string;
   vehicle_assigned?: string;
+  email?: string;
+  driver?: string;
+  company_name?: string;
+  is_driver?: number;
 }
 
 export interface User {
@@ -130,6 +135,7 @@ export interface User {
   mobile_no?: string;
   portal_role?: string;
   company?: string;
+  staff?: Staff;
   company_data?: {
     company_code?: string;
     company_name?: string;

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Language, VehicleInspectionLog } from '../types';
 import { FrappeClient } from '../services/frappe';
 import { translations } from '../translations';
+import { dateToSaudiKey, daysBetweenDateKeys, saudiTodayKey } from '../services/time';
 
 type TimeFilter = 'today' | 'recent' | 'archived';
 
@@ -41,19 +42,13 @@ const InspectionDashboard: React.FC<InspectionDashboardProps> = ({ onCreateNew, 
 
   useEffect(() => {
     fetchLogs();
+    window.addEventListener('offline-queue-changed', fetchLogs);
+    return () => window.removeEventListener('offline-queue-changed', fetchLogs);
   }, []);
 
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const toDateKey = (value?: string) => {
-    if (!value) return "";
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? String(value).slice(0, 10) : parsed.toISOString().slice(0, 10);
-  };
-  const daysAgo = (dateKey: string) => {
-    const today = new Date(`${todayKey}T00:00:00`);
-    const date = new Date(`${dateKey}T00:00:00`);
-    return Math.floor((today.getTime() - date.getTime()) / 86400000);
-  };
+  const todayKey = saudiTodayKey();
+  const toDateKey = dateToSaudiKey;
+  const daysAgo = (dateKey: string) => daysBetweenDateKeys(dateKey, todayKey);
   const logDateKey = (log: VehicleInspectionLog) => toDateKey(log.inspection_date || log.creation || log.modified);
   const todayLogs = logs.filter((log) => logDateKey(log) === todayKey);
   const recentLogs = logs.filter((log) => {
@@ -125,13 +120,13 @@ const InspectionDashboard: React.FC<InspectionDashboardProps> = ({ onCreateNew, 
                   <p className="text-xs font-black text-slate-900 mt-1 tracking-tighter">{log.name}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
+                  {!log.name?.startsWith('LOCAL-INSPECTION-') && <button
                     onClick={() => window.open(FrappeClient.getPrintUrl('Vehicle Inspection Log', log.name!, 'Vehicle Inspection'), '_blank')}
                     className="w-10 h-10 flex items-center justify-center text-indigo-600 bg-indigo-50 rounded-2xl active:scale-90 transition-all"
                     title={t.printPdf}
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
-                  </button>
+                  </button>}
                   <button
                     onClick={() => onEditInspection(log)}
                     className="px-4 py-2 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all"

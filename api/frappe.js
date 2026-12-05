@@ -24,6 +24,14 @@ export default async function handler(req, res) {
       "tms.api.subscription.get_payment_status",
       "tms.api.subscription.subscribe_current_month",
       "tms.api.subscription.upload_payment_receipt",
+      "tms.api.subscription.admin_upload_payment_receipt",
+      "tms.api.subscription.set_billing_model",
+      "tms.api.subscription.set_subscription_amount",
+      "tms.api.subscription.list_payment_receipts",
+      "tms.api.subscription.approve_payment_receipt",
+      "tms.api.subscription.reject_payment_receipt",
+      "tms.api.subscription.extract_payment_receipt",
+      "tms.api.subscription.allocate_subscription_period",
     ]);
 
     const headers = {
@@ -79,8 +87,16 @@ export default async function handler(req, res) {
       }
 
       verifiedSession = validatePayload.message;
+      if (method === "tms.api.auth.validate_portal_session") {
+        res.setHeader("Access-Control-Allow-Origin", "*");
+        res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Frappe-Authorization, X-Requested-With, X-Portal-Token");
+        return res.status(200).json({ message: verifiedSession });
+      }
       const payment = verifiedSession.subscription?.payment;
-      if (payment?.blocked && !blockedAccountAllowedMethods.has(method)) {
+      const roles = Array.isArray(verifiedSession.roles) ? verifiedSession.roles : [];
+      const isAdmin = verifiedSession.user === "Administrator" || roles.includes("Administrator") || roles.includes("System Manager");
+      if (!isAdmin && payment?.blocked && !blockedAccountAllowedMethods.has(method)) {
         return res.status(402).json({
           error: "Account suspended",
           payment,

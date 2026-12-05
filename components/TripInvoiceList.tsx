@@ -4,6 +4,7 @@ import { FrappeClient } from '../services/frappe';
 import { isReadyInvoice } from '../services/driverVatDashboardCore.js';
 import TripInvoiceForm from './TripInvoiceForm';
 import { translations } from '../translations';
+import { dateToSaudiKey, daysBetweenDateKeys, saudiTodayKey } from '../services/time';
 
 type TimeFilter = 'today' | 'recent' | 'archived';
 
@@ -19,7 +20,7 @@ const TripInvoiceList: React.FC<TripInvoiceListProps> = ({ lang }) => {
   const [invoiceFilter, setInvoiceFilter] = useState<TimeFilter>('today');
   const t = translations[lang];
   const fontClass = lang === 'ar' ? 'font-ar' : lang === 'ur' ? 'font-ur' : '';
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = saudiTodayKey();
 
   const fetchInvoices = async () => {
     setLoading(true);
@@ -43,16 +44,8 @@ const TripInvoiceList: React.FC<TripInvoiceListProps> = ({ lang }) => {
     fetchInvoices();
   }, []);
 
-  const toDateKey = (value?: string) => {
-    if (!value) return "";
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? String(value).slice(0, 10) : parsed.toISOString().slice(0, 10);
-  };
-  const daysAgo = (dateKey: string) => {
-    const today = new Date(`${todayKey}T00:00:00`);
-    const date = new Date(`${dateKey}T00:00:00`);
-    return Math.floor((today.getTime() - date.getTime()) / 86400000);
-  };
+  const toDateKey = dateToSaudiKey;
+  const daysAgo = (dateKey: string) => daysBetweenDateKeys(dateKey, todayKey);
   const invoiceDateKey = (invoice: TripInvoice) => toDateKey(invoice.invoice_date || invoice.creation);
   const todayInvoices = invoices.filter((invoice) => invoiceDateKey(invoice) === todayKey);
   const recentInvoices = invoices.filter((invoice) => {

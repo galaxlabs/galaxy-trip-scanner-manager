@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { User, Language } from '../types';
 import { translations } from '../translations';
 
-type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'expense_demo' | 'feedback';
-type NavigationTarget = 'home' | 'dashboard' | 'create' | 'trips' | 'trip_invoices' | 'inspections' | 'driver_vat' | 'expense_demo' | 'feedback';
+type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback';
+type NavigationTarget = 'home' | 'dashboard' | 'create' | 'trips' | 'trip_invoices' | 'inspections' | 'driver_vat' | 'subscriptions' | 'diagnostics' | 'expense_demo' | 'feedback';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -11,6 +11,7 @@ interface LayoutProps {
   currentView: string;
   activeModule: ActiveModule;
   lang: Language;
+  isAdmin?: boolean;
   onLogout: () => void;
   onLangChange: (lang: Language) => void;
   onNavigate: (view: NavigationTarget) => void;
@@ -21,11 +22,13 @@ const moduleTitles: Record<ActiveModule, { eyebrow: string; title: string }> = {
   trip_invoice: { eyebrow: 'Operations', title: 'Trip Invoices' },
   inspection: { eyebrow: 'Operations', title: 'Vehicle Inspections' },
   driver_vat: { eyebrow: 'Dashboard', title: 'Driver VAT Dashboard' },
+  subscription_admin: { eyebrow: 'Administrator', title: 'Subscriptions' },
+  diagnostics: { eyebrow: 'Administrator', title: 'Diagnostics' },
   expense_demo: { eyebrow: 'Expenses', title: 'Expense Capture Demo' },
   feedback: { eyebrow: 'Help & Feedback', title: 'Suggest a Feature' },
 };
 
-export const Layout: React.FC<LayoutProps> = ({ children, user, currentView, activeModule, lang, onLogout, onLangChange, onNavigate }) => {
+export const Layout: React.FC<LayoutProps> = ({ children, user, currentView, activeModule, lang, isAdmin = false, onLogout, onLangChange, onNavigate }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const t = translations[lang];
   const isRtl = lang === 'ar' || lang === 'ur';
@@ -87,6 +90,14 @@ export const Layout: React.FC<LayoutProps> = ({ children, user, currentView, act
               <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[var(--ink-soft)]/55">Dashboard</p>
               <button onClick={() => { setMenuOpen(false); onNavigate('driver_vat'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'driver_vat' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>Driver VAT Dashboard</button>
             </div>
+
+            {isAdmin && (
+              <div className="space-y-2">
+                <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[var(--ink-soft)]/55">Administrator</p>
+                <button onClick={() => { setMenuOpen(false); onNavigate('subscriptions'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'subscription_admin' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>Subscription Handling</button>
+                <button onClick={() => { setMenuOpen(false); onNavigate('diagnostics'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'diagnostics' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>Inspect &amp; Diagnose</button>
+              </div>
+            )}
 
             <div className="space-y-2">
               <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[var(--ink-soft)]/55">Expenses</p>

@@ -3,6 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { Trip, Route, Language } from '../types';
 import { FrappeClient, isFrappeCheckEnabled } from '../services/frappe';
 import { translations } from '../translations';
+import { printLocalTrip } from '../services/localPrint';
+import { dateToSaudiKey, daysBetweenDateKeys, formatSaudiDate, saudiTodayKey } from '../services/time';
 
 type TimeFilter = 'today' | 'recent' | 'archived';
 type TripInvoiceMeta = {
@@ -92,7 +94,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditTrip, lang }) 
         duration_minutes: fullDoc.duration_minutes,
         passengers: fullDoc.passengers?.map(({ name, parent, parentfield, parenttype, doctype, owner, creation, modified, ...rest }: any) => rest),
         trip_status: 'Scheduled',
-        departure: new Date().toISOString().split('T')[0]
+        departure: saudiTodayKey()
     };
   };
 
@@ -156,11 +158,15 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditTrip, lang }) 
     }
   };
 
-  const handlePrintTrip = (e: React.MouseEvent, trip: Trip) => {
+  const handlePrintTrip = async (e: React.MouseEvent, trip: Trip) => {
     e.stopPropagation();
     if (!trip.name) return;
     setActiveMenu(null);
-    window.open(FrappeClient.getPrintUrl('Trip', trip.name, 'Trip'), '_blank');
+    try {
+      await printLocalTrip(trip);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to print trip');
+    }
   };
 
   const handlePrintInvoice = (e: React.MouseEvent, trip: Trip) => {
@@ -181,17 +187,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditTrip, lang }) 
       ? (getInvoiceMeta(trip)?.status === 'Ready' && isFrappeCheckEnabled(getInvoiceMeta(trip)?.kashf_ready) ? t.readyForKashf : (getInvoiceMeta(trip)?.status || t.tripInvoiceDraft))
       : t.noTripInvoice;
 
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const toDateKey = (value?: string) => {
-    if (!value) return "";
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? String(value).slice(0, 10) : parsed.toISOString().slice(0, 10);
-  };
-  const daysAgo = (dateKey: string) => {
-    const today = new Date(`${todayKey}T00:00:00`);
-    const date = new Date(`${dateKey}T00:00:00`);
-    return Math.floor((today.getTime() - date.getTime()) / 86400000);
-  };
+  const todayKey = saudiTodayKey();
+  const toDateKey = dateToSaudiKey;
+  const daysAgo = (dateKey: string) => daysBetweenDateKeys(dateKey, todayKey);
   const tripDateKey = (trip: Trip) => toDateKey(trip.departure || trip.creation);
   const todayTrips = trips.filter((trip) => tripDateKey(trip) === todayKey);
   const recentTrips = trips.filter((trip) => {
@@ -345,7 +343,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditTrip, lang }) 
                     </div>
                     <div className="text-right">
                         <p className="text-[8px] font-black text-violet-400 uppercase tracking-widest mb-1">{getInvoiceStatusLabel(trip)}</p>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{trip.departure ? new Date(trip.departure).toLocaleDateString(lang, { day: '2-digit', month: 'short' }) : 'N/A'}</p>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{trip.departure ? formatSaudiDate(trip.departure, lang, { day: '2-digit', month: 'short' }) : 'N/A'}</p>
                     </div>
                   </div>
               </div>
