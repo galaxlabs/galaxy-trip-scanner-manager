@@ -443,6 +443,20 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
     }
   };
 
+  const autoCreateTripInvoice = async (tripName: string) => {
+    try {
+      const result = await FrappeClient.createTripInvoiceFromTrip(tripName, 'Trip');
+      if (result?.trip_invoice) {
+        const invoice = await FrappeClient.getTripInvoice(result.trip_invoice).catch(() => null);
+        if (invoice) setTripInvoice(invoice);
+        setFormData(prev => ({ ...prev, trip_invoice_created: 1, trip_invoice: result.trip_invoice }));
+      }
+    } catch (err: any) {
+      // Server already creates the invoice on save; a repeat is refused harmlessly.
+      console.warn('Auto trip invoice', err?.message || err);
+    }
+  };
+
   const saveTripDocument = async (showSuccess = true): Promise<Trip | null> => {
     if (!formData.driver) {
       showToast(t.selectDriverErr, "error");
@@ -468,8 +482,9 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
       formDataRef.current = savedDoc;
       setIsDirty(false);
       if (showSuccess) showToast(t.syncSuccess, "success");
-      if (savedDoc?.name && !tripInvoiceAlreadyCreated) {
-        setShowInvoiceDialog(true);
+      if (savedDoc?.name && !tripInvoiceAlreadyCreated && !savedDoc.trip_invoice_created) {
+        // Invoice is created automatically (single Trip invoice); no prompt for the staff member.
+        autoCreateTripInvoice(savedDoc.name);
       }
       return savedDoc;
     } catch (err: any) {
