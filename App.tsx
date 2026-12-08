@@ -278,7 +278,7 @@ function AppContent() {
         {activeModule === 'driver_expenses' && <DriverExpensesPage />}
         {activeModule === 'expense_approvals' && isAdmin && <ExpenseApprovalsPage />}
         {activeModule === 'diagnostics' && isAdmin && <DiagnosticsPage />}
-        {activeModule === 'feedback' && <FeedbackPage lang={lang} />}
+        {activeModule === 'feedback' && <FeedbackPage lang={lang} user={user} />}
           </>
         )}
         {softNotice && (

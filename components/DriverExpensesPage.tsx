@@ -70,6 +70,7 @@ export default function DriverExpensesPage() {
     try {
       const res: any = await FrappeClient.fetch('tms.api.driver_expense.my_expenses', { limit: 50 }, { method: 'POST' });
       setRows(res?.message?.rows || []);
+      if (res?.message?.message) setError(res.message.message);
     } catch (err: any) {
       setError(String(err?.message || err));
     }
