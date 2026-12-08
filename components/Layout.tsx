@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { User, Language } from '../types';
 import { translations } from '../translations';
 
-type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report' | 'staff_scan';
-type NavigationTarget = 'home' | 'dashboard' | 'create' | 'trips' | 'trip_invoices' | 'inspections' | 'driver_vat' | 'subscriptions' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report' | 'staff_scan';
+type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report' | 'staff_scan' | 'driver_expenses';
+type NavigationTarget = 'home' | 'dashboard' | 'create' | 'trips' | 'trip_invoices' | 'inspections' | 'driver_vat' | 'subscriptions' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report' | 'staff_scan' | 'driver_expenses';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -26,6 +26,7 @@ const moduleTitles: Record<ActiveModule, { eyebrow: string; title: string }> = {
   diagnostics: { eyebrow: 'Administrator', title: 'Diagnostics' },
   driver_report: { eyebrow: 'Administrator', title: 'Driver Report' },
   staff_scan: { eyebrow: 'Administrator', title: 'Scan New Staff' },
+  driver_expenses: { eyebrow: 'Driver', title: 'My Expenses' },
   expense_demo: { eyebrow: 'Expenses', title: 'Expense Capture Demo' },
   feedback: { eyebrow: 'Help & Feedback', title: 'Suggest a Feature' },
 };
@@ -84,6 +85,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, user, currentView, act
               <div className="grid grid-cols-3 gap-2">
                 <button onClick={() => { setMenuOpen(false); onNavigate('trips'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'trip' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.trips}</button>
                 <button onClick={() => { setMenuOpen(false); onNavigate('trip_invoices'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'trip_invoice' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.invoices}</button>
+                <button onClick={() => { setMenuOpen(false); onNavigate('driver_expenses'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'driver_expenses' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>My Expenses</button>
                 <button onClick={() => { setMenuOpen(false); onNavigate('inspections'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'inspection' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.inspect}</button>
               </div>
             </div>
