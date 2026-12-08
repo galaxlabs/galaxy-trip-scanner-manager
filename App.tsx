@@ -11,6 +11,7 @@ import FeedbackPage from './components/FeedbackPage';
 import ExpenseCaptureDemo from './components/ExpenseCaptureDemo';
 import DriverVatDashboard from './components/DriverVatDashboard';
 import SubscriptionAdminPage from './components/SubscriptionAdminPage';
+import DriverReportPage from './components/DriverReportPage';
 import DiagnosticsPage from './components/DiagnosticsPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import { Layout } from './components/Layout';
@@ -19,7 +20,7 @@ import { FrappeClient } from './services/frappe';
 import BackendHealthAgent from './components/BackendHealthAgent';
 import { saudiTodayKey } from './services/time';
 
-type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback';
+type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report';
 type CurrentView = 'dashboard' | 'create' | 'edit';
 type NavigationTarget = CurrentView | ActiveModule | 'home' | 'trips' | 'trip_invoices' | 'inspections' | 'subscriptions';
 
@@ -27,6 +28,7 @@ function moduleFromPath(pathname: string): ActiveModule {
   if (pathname === '/dashboard/driver-vat') return 'driver_vat';
   if (pathname === '/admin/subscriptions') return 'subscription_admin';
   if (pathname === '/admin/diagnostics') return 'diagnostics';
+  if (pathname === '/admin/driver-report') return 'driver_report';
   if (pathname === '/expenses/demo') return 'expense_demo';
   if (pathname === '/feedback') return 'feedback';
   if (pathname.startsWith('/trip-invoices')) return 'trip_invoice';
@@ -39,6 +41,7 @@ function moduleToPath(module: ActiveModule): string {
     case 'driver_vat': return '/dashboard/driver-vat';
     case 'subscription_admin': return '/admin/subscriptions';
     case 'diagnostics': return '/admin/diagnostics';
+    case 'driver_report': return '/admin/driver-report';
     case 'expense_demo': return '/expenses/demo';
     case 'feedback': return '/feedback';
     case 'trip_invoice': return '/trip-invoices';
@@ -173,8 +176,8 @@ function AppContent() {
     if (view === 'trip_invoices') { activateModule('trip_invoice'); return; }
     if (view === 'inspections') { activateModule('inspection'); return; }
     if (view === 'subscriptions') { if (isAdmin) activateModule('subscription_admin'); return; }
-    if (view === 'driver_vat' || view === 'subscription_admin' || view === 'diagnostics' || view === 'expense_demo' || view === 'feedback') {
-      if ((view === 'subscription_admin' || view === 'diagnostics') && !isAdmin) return;
+    if (view === 'driver_vat' || view === 'subscription_admin' || view === 'diagnostics' || view === 'driver_report' || view === 'expense_demo' || view === 'feedback') {
+      if ((view === 'subscription_admin' || view === 'diagnostics' || view === 'driver_report') && !isAdmin) return;
       activateModule(view); return;
     }
     if (view === 'create') {
@@ -262,6 +265,7 @@ function AppContent() {
         )}
         {activeModule === 'driver_vat' && <DriverVatDashboard lang={lang} user={user} />}
         {activeModule === 'subscription_admin' && isAdmin && <SubscriptionAdminPage />}
+        {activeModule === 'driver_report' && isAdmin && <DriverReportPage />}
         {activeModule === 'diagnostics' && isAdmin && <DiagnosticsPage />}
         {activeModule === 'expense_demo' && <ExpenseCaptureDemo lang={lang} />}
         {activeModule === 'feedback' && <FeedbackPage lang={lang} />}
