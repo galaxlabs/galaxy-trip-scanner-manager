@@ -62,18 +62,22 @@ function routeRank(route, query) {
   return 99;
 }
 
-export function getVisibleRoutes(routes, searchTerm, limit = 60) {
+export function getVisibleRoutes(routes, searchTerm, limit = 500) {
   const query = normalize(searchTerm);
   const defaults = [];
   const rest = [];
 
-  for (const route of routes || []) {
+  // Routes without a value are not offered for selection.
+  const priced = (routes || []).filter((route) => Number(route?.route_value || 0) > 0);
+
+  for (const route of priced) {
     if (isDefaultRoute(route)) defaults.push(route);
     else rest.push(route);
   }
 
-  const directMatches = rest
-    .filter((route) => !query || routeText(route).includes(query))
+  // With an empty search, `remaining` already lists every route once (avoids duplicates).
+  const directMatches = !query ? [] : rest
+    .filter((route) => routeText(route).includes(query))
     .sort((a, b) => routeRank(a, query) - routeRank(b, query) || routeText(a).localeCompare(routeText(b)));
 
   const looseMatches = query && directMatches.length === 0
