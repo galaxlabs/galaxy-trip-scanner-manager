@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FrappeClient } from '../services/FrappeClient';
+import { FrappeClient } from '../services/frappe';
 
 type Reading = { file: string; doc_type?: string; error?: string; [key: string]: any };
 type DocRow = { document_type: string; document_no: string; issue_date: string | null; expiry_date: string | null };

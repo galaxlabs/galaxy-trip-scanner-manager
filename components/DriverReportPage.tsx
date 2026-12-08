@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FrappeClient } from '../services/FrappeClient';
+import { FrappeClient } from '../services/frappe';
 
 type DriverRow = {
   driver: string;
