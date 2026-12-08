@@ -154,6 +154,8 @@ export default function SubscriptionAdminPage() {
     try {
       await FrappeClient.approvePaymentReceipt(row.name, Number(row.amount_due || 0), adminNote || 'Payment confirmed by Administrator.');
       setAdminNote('');
+      // Remove the confirmed payment from the action list straight away.
+      setRows((prev) => prev.filter((item) => item.name !== row.name));
       await load();
     } catch (err: any) {
       setError(String(err?.message || err));
