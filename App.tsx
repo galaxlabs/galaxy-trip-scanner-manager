@@ -214,7 +214,7 @@ function AppContent() {
     >
       <BackendHealthAgent />
       <ProtectedRoute requiredCompany>
-        (
+        {(
           <>
             {!isAdmin && <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} />}
         {activeModule === 'trip' && currentView === 'dashboard' && (
