@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { User, Language } from '../types';
 import { translations } from '../translations';
 
-type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report';
-type NavigationTarget = 'home' | 'dashboard' | 'create' | 'trips' | 'trip_invoices' | 'inspections' | 'driver_vat' | 'subscriptions' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report';
+type ActiveModule = 'trip' | 'trip_invoice' | 'inspection' | 'driver_vat' | 'subscription_admin' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report' | 'staff_scan' | 'driver_expenses';
+type NavigationTarget = 'home' | 'dashboard' | 'create' | 'trips' | 'trip_invoices' | 'inspections' | 'driver_vat' | 'subscriptions' | 'diagnostics' | 'expense_demo' | 'feedback' | 'driver_report' | 'staff_scan' | 'driver_expenses';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -25,6 +25,8 @@ const moduleTitles: Record<ActiveModule, { eyebrow: string; title: string }> = {
   subscription_admin: { eyebrow: 'Administrator', title: 'Subscriptions' },
   diagnostics: { eyebrow: 'Administrator', title: 'Diagnostics' },
   driver_report: { eyebrow: 'Administrator', title: 'Driver Report' },
+  staff_scan: { eyebrow: 'Administrator', title: 'Scan New Staff' },
+  driver_expenses: { eyebrow: 'Driver', title: 'My Expenses' },
   expense_demo: { eyebrow: 'Expenses', title: 'Expense Capture Demo' },
   feedback: { eyebrow: 'Help & Feedback', title: 'Suggest a Feature' },
 };
@@ -83,6 +85,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, user, currentView, act
               <div className="grid grid-cols-3 gap-2">
                 <button onClick={() => { setMenuOpen(false); onNavigate('trips'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'trip' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.trips}</button>
                 <button onClick={() => { setMenuOpen(false); onNavigate('trip_invoices'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'trip_invoice' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.invoices}</button>
+                <button onClick={() => { setMenuOpen(false); onNavigate('driver_expenses'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'driver_expenses' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>My Expenses</button>
                 <button onClick={() => { setMenuOpen(false); onNavigate('inspections'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'inspection' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.inspect}</button>
               </div>
             </div>
@@ -96,6 +99,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, user, currentView, act
               <div className="space-y-2">
                 <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[var(--ink-soft)]/55">Administrator</p>
                 <button onClick={() => { setMenuOpen(false); onNavigate('subscriptions'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'subscription_admin' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>Subscription Handling</button>
+                <button onClick={() => { setMenuOpen(false); onNavigate('staff_scan'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'staff_scan' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>Scan New Staff</button>
                 <button onClick={() => { setMenuOpen(false); onNavigate('driver_report'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'driver_report' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>Driver Report</button>
                 <button onClick={() => { setMenuOpen(false); onNavigate('diagnostics'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'diagnostics' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>Inspect &amp; Diagnose</button>
               </div>

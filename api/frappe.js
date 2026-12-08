@@ -115,7 +115,12 @@ export default async function handler(req, res) {
         if (method === "tms.api.auth.get_user_filtered_list" || method.startsWith("tms.api.trip_management.")) {
           parsedBody.current_user_email = verifiedSession.user;
         }
-        if (method === "tms.api.admin_report.driver_summary") {
+        if (
+          method === "tms.api.admin_report.driver_summary" ||
+          method === "tms.api.staff_onboarding.scan_documents" ||
+          method === "tms.api.staff_onboarding.create_staff_from_scan" ||
+          method.startsWith("tms.api.driver_expense.")
+        ) {
           parsedBody.current_user_email = verifiedSession.user;
         }
         if (method.startsWith("tms.api.subscription.")) {
