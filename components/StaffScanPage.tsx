@@ -1,0 +1,180 @@
+import { useState } from 'react';
+import { FrappeClient } from '../services/FrappeClient';
+
+type Reading = { file: string; doc_type?: string; error?: string; [key: string]: any };
+type DocRow = { document_type: string; document_no: string; issue_date: string | null; expiry_date: string | null };
+type Proposal = {
+  staff: { full_name: string; nationality: string; date_of_birth: string; iqama_no: string };
+  staff_documents: DocRow[];
+  vehicle: { plate: string; make: string; model: string; owner_name: string };
+  vehicle_documents: DocRow[];
+};
+
+const DOC_LABEL: Record<string, string> = {
+  iqama: 'Iqama',
+  driving_license: 'Driving licence',
+  vehicle_registration: 'Vehicle registration',
+  vehicle_insurance: 'Vehicle insurance',
+  operation_card: 'Operation card',
+  unknown: 'Not recognised',
+};
+
+// Shrinks photos before upload so each request stays under the proxy's body limit.
+function readAsBase64(file: File): Promise<{ mime: string; data: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error(`Could not read ${file.name}`));
+      img.onload = () => {
+        const max = 1600;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Browser cannot process images'));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve({ mime: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.85) });
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function StaffScanPage() {
+  const [readings, setReadings] = useState<Reading[]>([]);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [form, setForm] = useState({ full_name: '', mobile_no: '', email: '', company_name: '', nationality: '', date_of_birth: '', plate: '', make: '', model: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [created, setCreated] = useState('');
+
+  const scan = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setBusy(true);
+    setError('');
+    setCreated('');
+    try {
+      const payload = await Promise.all(
+        Array.from(files).map(async (file) => {
+          const img = await readAsBase64(file);
+          return { name: file.name, mime: img.mime, data: img.data };
+        })
+      );
+      const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.scan_documents', { files: payload }, { method: 'POST' });
+      const data = res?.message || {};
+      setReadings(data.files || []);
+      const p: Proposal = data.proposal;
+      setProposal(p);
+      setForm((prev) => ({
+        ...prev,
+        full_name: p.staff.full_name || prev.full_name,
+        nationality: p.staff.nationality || prev.nationality,
+        date_of_birth: p.staff.date_of_birth || prev.date_of_birth,
+        plate: p.vehicle.plate || prev.plate,
+        make: p.vehicle.make || prev.make,
+        model: p.vehicle.model || prev.model,
+      }));
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const create = async () => {
+    if (!proposal) return;
+    setBusy(true);
+    setError('');
+    try {
+      const payload = {
+        ...form,
+        staff_documents: proposal.staff_documents,
+        vehicle_documents: proposal.vehicle_documents,
+      };
+      const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.create_staff_from_scan', { payload }, { method: 'POST' });
+      const done = res?.message || {};
+      setCreated(`Staff created: ${done.staff}${done.vehicle ? ` · Vehicle: ${done.vehicle}` : ''}`);
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const input = 'w-full rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm font-bold text-slate-800';
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-5">
+        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">1. Upload documents</p>
+        <p className="mt-1 text-xs font-bold text-slate-500">Iqama, driving licence, vehicle registration, insurance, operation card. JPG, PNG or WEBP.</p>
+        <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => scan(e.target.files)} className="mt-3 block w-full text-sm" />
+      </div>
+
+      {busy && <p className="text-[11px] font-black uppercase tracking-widest text-blue-600">Reading documents…</p>}
+      {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</p>}
+      {created && <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-800">{created}</p>}
+
+      {readings.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">What was read</p>
+          {readings.map((r) => (
+            <div key={r.file} className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm">
+              <span className="font-bold text-slate-700">{r.file}</span>
+              <span className={`text-[10px] font-black uppercase ${r.error || r.doc_type === 'unknown' ? 'text-red-600' : 'text-emerald-700'}`}>
+                {r.error || DOC_LABEL[r.doc_type || 'unknown']}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {proposal && (
+        <div className="space-y-4 rounded-3xl border border-slate-100 bg-white p-5">
+          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">2. Review and create</p>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Full name</span><input className={input} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Mobile (+966…)</span><input className={input} value={form.mobile_no} onChange={(e) => setForm({ ...form, mobile_no: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Email (for login)</span><input className={input} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Company</span><input className={input} value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Nationality</span><input className={input} value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Date of birth</span><input type="date" className={input} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle plate</span><input className={input} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div></label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <DocList title="Staff documents" rows={proposal.staff_documents} />
+            <DocList title="Vehicle documents" rows={proposal.vehicle_documents} />
+          </div>
+
+          <button type="button" onClick={create} disabled={busy || !form.full_name || !form.mobile_no || !form.company_name} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-widest text-white disabled:opacity-50">
+            Create staff
+          </button>
+          <p className="text-[10px] font-bold text-slate-400">Mobile, company and full name are required. A vehicle with the same plate is reused, not duplicated.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DocList({ title, rows }: { title: string; rows: DocRow[] }) {
+  return (
+    <div className="rounded-2xl border border-slate-100 p-3">
+      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{title}</p>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-xs font-bold text-slate-300">None read</p>
+      ) : (
+        <ul className="mt-2 space-y-1 text-xs font-bold text-slate-700">
+          {rows.map((row, i) => (
+            <li key={`${row.document_type}-${i}`}>{row.document_type}: {row.document_no || '—'} {row.expiry_date ? `· expires ${row.expiry_date}` : ''}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
