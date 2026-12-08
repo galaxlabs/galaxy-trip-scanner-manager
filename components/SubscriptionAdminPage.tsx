@@ -74,13 +74,23 @@ export default function SubscriptionAdminPage() {
   const [monthlyAmount, setMonthlyAmount] = useState('100');
   const [monthlyCredits, setMonthlyCredits] = useState('100');
 
+  // Monthly views show only the current month. Pending Dues shows every unpaid month.
+  const visibleRows = (() => {
+    if (statusFilter === 'Pending') {
+      return rows.filter((row) => row.status !== 'Paid');
+    }
+    const now = new Date();
+    return rows.filter((row) => Number(row.month) === now.getMonth() + 1 && Number(row.year) === now.getFullYear());
+  })();
+
   const load = async (filter = statusFilter) => {
     setLoading(true);
     setError('');
     try {
       const [status, subscriptions] = await Promise.all([
         FrappeClient.getPaymentStatus(),
-        FrappeClient.listPaymentReceipts(filter),
+        // Dues need every month, so load all records and split them in the view.
+        FrappeClient.listPaymentReceipts(filter === 'Pending' ? 'All' : filter),
       ]);
       setBillingModel(status.billing_model || 'arrears');
       setBillingLabel(status.billing_model_label || 'After Service Payment');
@@ -325,7 +335,7 @@ export default function SubscriptionAdminPage() {
       <section className="grid grid-cols-2 gap-3">
         <div className="rounded-3xl bg-white p-4 shadow-sm border border-slate-100">
           <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Records</p>
-          <p className="text-2xl font-black text-slate-900">{rows.length}</p>
+          <p className="text-2xl font-black text-slate-900">{visibleRows.length}</p>
         </div>
         <div className="rounded-3xl bg-white p-4 shadow-sm border border-slate-100">
           <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Due / Paid</p>
@@ -360,13 +370,13 @@ export default function SubscriptionAdminPage() {
           <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-blue-600/10 border-t-blue-600" />
           <p className="mt-3 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Loading subscriptions</p>
         </div>
-      ) : rows.length === 0 ? (
+      ) : visibleRows.length === 0 ? (
         <div className="rounded-[2rem] bg-slate-50 p-8 text-center text-xs font-bold text-slate-500">
           {statusFilter === 'Receipt Uploaded' ? 'No uploaded receipts waiting for administrator action.' : statusFilter === 'Pending' ? 'No pending dues found for receipt upload.' : 'No subscription records found for this filter.'}
         </div>
       ) : (
         <section className="space-y-3">
-          {rows.map((row) => {
+          {visibleRows.map((row) => {
             const busy = actionLoading?.endsWith(row.name);
             const canTakePaymentAction = Boolean(row.receipt && row.status === 'Receipt Uploaded');
             const canUploadReceipt = Boolean(!row.receipt && row.status === 'Pending');
