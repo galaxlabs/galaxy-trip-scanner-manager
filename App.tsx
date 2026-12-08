@@ -8,7 +8,6 @@ import TripInvoiceList from './components/TripInvoiceList';
 import InspectionDashboard from './components/InspectionDashboard';
 import VehicleInspectionForm from './components/VehicleInspectionForm';
 import FeedbackPage from './components/FeedbackPage';
-import ExpenseCaptureDemo from './components/ExpenseCaptureDemo';
 import DriverVatDashboard from './components/DriverVatDashboard';
 import SubscriptionAdminPage from './components/SubscriptionAdminPage';
 import DriverReportPage from './components/DriverReportPage';
@@ -35,7 +34,7 @@ function moduleFromPath(pathname: string): ActiveModule {
   if (pathname === '/admin/staff-scan') return 'staff_scan';
   if (pathname === '/driver-expenses') return 'driver_expenses';
   if (pathname === '/admin/expense-approvals') return 'expense_approvals';
-  if (pathname === '/expenses/demo') return 'expense_demo';
+  if (pathname === '/expenses/demo') return 'driver_expenses';
   if (pathname === '/feedback') return 'feedback';
   if (pathname.startsWith('/trip-invoices')) return 'trip_invoice';
   if (pathname.startsWith('/inspections')) return 'inspection';
@@ -279,7 +278,6 @@ function AppContent() {
         {activeModule === 'driver_expenses' && <DriverExpensesPage />}
         {activeModule === 'expense_approvals' && isAdmin && <ExpenseApprovalsPage />}
         {activeModule === 'diagnostics' && isAdmin && <DiagnosticsPage />}
-        {activeModule === 'expense_demo' && <ExpenseCaptureDemo lang={lang} />}
         {activeModule === 'feedback' && <FeedbackPage lang={lang} />}
           </>
         )}

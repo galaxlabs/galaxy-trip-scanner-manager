@@ -86,7 +86,6 @@ export const Layout: React.FC<LayoutProps> = ({ children, user, currentView, act
               <div className="grid grid-cols-3 gap-2">
                 <button onClick={() => { setMenuOpen(false); onNavigate('trips'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'trip' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.trips}</button>
                 <button onClick={() => { setMenuOpen(false); onNavigate('trip_invoices'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'trip_invoice' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.invoices}</button>
-                <button onClick={() => { setMenuOpen(false); onNavigate('driver_expenses'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'driver_expenses' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>My Expenses</button>
                 <button onClick={() => { setMenuOpen(false); onNavigate('inspections'); }} className={`py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'inspection' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>{t.inspect}</button>
               </div>
             </div>
@@ -109,7 +108,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, user, currentView, act
 
             <div className="space-y-2">
               <p className="text-[10px] font-black uppercase tracking-[0.22em] text-[var(--ink-soft)]/55">Expenses</p>
-              <button onClick={() => { setMenuOpen(false); onNavigate('expense_demo'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'expense_demo' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>Expense Capture Demo</button>
+              <button onClick={() => { setMenuOpen(false); onNavigate('driver_expenses'); }} className={`w-full py-3 rounded-2xl text-[10px] font-black uppercase ${activeModule === 'driver_expenses' ? 'ink-action' : 'surface-muted text-[var(--ink-soft)]'}`}>My Expenses</button>
             </div>
 
             <div className="space-y-2">
