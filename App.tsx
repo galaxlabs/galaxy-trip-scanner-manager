@@ -67,18 +67,17 @@ function AppContent() {
   const [lang, setLang] = useState<Language>('en');
   const [paymentStatus, setPaymentStatus] = useState<any>(null);
   const isAdmin = user?.user === 'Administrator' || user?.username === 'Administrator' || user?.roles?.includes('Administrator') || user?.roles?.includes('System Manager');
-  const [softNotice, setSoftNotice] = useState<string | null>(null);
-
-  // Unpaid accounts are never blocked: every button press shows a short soft notice.
-  useEffect(() => {
-    if (!paymentStatus?.unpaid || !paymentStatus?.notice) return;
-    const onAnyClick = () => {
-      setSoftNotice(paymentStatus.notice);
-      window.setTimeout(() => setSoftNotice(null), 3500);
-    };
-    document.addEventListener('click', onAnyClick, true);
-    return () => document.removeEventListener('click', onAnyClick, true);
-  }, [paymentStatus]);
+  // DISABLED (temporarily): soft notice shown to unpaid drivers on every click.
+  // const [softNotice, setSoftNotice] = useState<string | null>(null);
+  // useEffect(() => {
+  //   if (!paymentStatus?.unpaid || !paymentStatus?.notice) return;
+  //   const onAnyClick = () => {
+  //     setSoftNotice(paymentStatus.notice);
+  //     window.setTimeout(() => setSoftNotice(null), 3500);
+  //   };
+  //   document.addEventListener('click', onAnyClick, true);
+  //   return () => document.removeEventListener('click', onAnyClick, true);
+  // }, [paymentStatus]);
 
   useEffect(() => {
     const savedLang = localStorage.getItem('app_lang') as Language;
@@ -281,11 +280,13 @@ function AppContent() {
         {activeModule === 'feedback' && <FeedbackPage lang={lang} user={user} />}
           </>
         )}
+        {/* DISABLED: soft notice toast (see above)
         {softNotice && (
           <div className="fixed bottom-4 left-4 right-4 z-50 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900 shadow-lg">
             {softNotice}
           </div>
         )}
+        */}
       </ProtectedRoute>
     </Layout>
   );
