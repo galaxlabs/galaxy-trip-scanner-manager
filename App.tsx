@@ -226,7 +226,8 @@ function AppContent() {
       <ProtectedRoute requiredCompany>
         {(
           <>
-            {!isAdmin && <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} />}
+            {/* DISABLED (temporarily): subscription card shown to every driver
+            {!isAdmin && <PaymentStatusGate status={paymentStatus} onStatusChange={setPaymentStatus} />} */}
         {activeModule === 'trip' && currentView === 'dashboard' && (
           <Dashboard
             lang={lang}
