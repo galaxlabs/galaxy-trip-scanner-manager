@@ -7,7 +7,7 @@ import { translations } from '../translations';
 import TripInvoiceForm from './TripInvoiceForm';
 import { getVisibleRoutes, isDefaultRoute } from '../services/routeSearch.js';
 import { printLocalTrip } from '../services/localPrint';
-import { isOfflineSaveCandidate, queueTripSave } from '../services/offlineQueue';
+import { isLocalTripName, isOfflineSaveCandidate, queueTripSave } from '../services/offlineQueue';
 import { saudiTodayKey } from '../services/time';
 
 interface TripFormProps {
@@ -85,6 +85,17 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
 
     window.addEventListener('click', closeRoutePicker);
     return () => window.removeEventListener('click', closeRoutePicker);
+  }, []);
+
+  useEffect(() => {
+    const onTripSynced = (event: Event) => {
+      const { localName, serverName } = (event as CustomEvent).detail || {};
+      if (!localName || !serverName || formDataRef.current?.name !== localName) return;
+      setFormData(prev => ({ ...prev, name: serverName }));
+      formDataRef.current = { ...formDataRef.current, name: serverName };
+    };
+    window.addEventListener('offline-trip-synced', onTripSynced);
+    return () => window.removeEventListener('offline-trip-synced', onTripSynced);
   }, []);
 
   useEffect(() => {
@@ -560,7 +571,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
 
   const createTripInvoice = async () => {
     let sourceTrip = formData;
-    if (!sourceTrip.name || isDirty) {
+    if (!sourceTrip.name || isDirty || isLocalTripName(sourceTrip.name)) {
       const saved = await saveTripDocument(false);
       if (!saved?.name) return;
       sourceTrip = saved;
@@ -617,7 +628,7 @@ const TripForm: React.FC<TripFormProps> = ({ trip, onBack, onSave, lang, user })
 
   const makePassengerInvoices = async (mode: "all" | "selected") => {
     let sourceTrip = formData;
-    if (!sourceTrip.name || isDirty) {
+    if (!sourceTrip.name || isDirty || isLocalTripName(sourceTrip.name)) {
       const saved = await saveTripDocument(false);
       if (!saved?.name) return;
       sourceTrip = saved;

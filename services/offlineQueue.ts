@@ -101,7 +101,8 @@ function docKey(doctype: string, name: string) {
 }
 
 function localTripId(existing?: string) {
-  if (existing?.startsWith(LOCAL_PREFIX)) return existing;
+  // Keep a real server name so a queued save updates that trip instead of creating a copy.
+  if (existing) return existing;
   return `${LOCAL_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
@@ -265,6 +266,22 @@ export async function getCachedCurrentUser() {
   return getCachedDoc("User Session", "current");
 }
 
+export function isLocalTripName(name?: string | null) {
+  return Boolean(name && name.startsWith(LOCAL_PREFIX));
+}
+
+// A trip saved offline gets a temporary LOCAL-TRIP-* name. Once it reaches the server it gets
+// its real name. Remember the pair, and tell any open screen so it stops using the temporary name.
+export async function rememberSyncedTrip(localName: string, serverName: string) {
+  await cacheDoc("Local Trip Map", localName, { name: serverName });
+  window.dispatchEvent(new CustomEvent("offline-trip-synced", { detail: { localName, serverName } }));
+}
+
+export async function getSyncedTripName(localName: string): Promise<string | null> {
+  const mapped = await getCachedDoc("Local Trip Map", localName).catch(() => null);
+  return mapped?.name || null;
+}
+
 export async function syncOfflineQueue(saveDoc: SaveDocFn) {
   const items = await getOfflineQueueItems();
   const result = { attempted: 0, synced: 0, failed: 0, errors: [] as string[] };
@@ -273,7 +290,10 @@ export async function syncOfflineQueue(saveDoc: SaveDocFn) {
     result.attempted += 1;
     try {
       if (item.type === "trip-save") {
-        await saveDoc("Trip", prepareTripForSync(item.doc as Trip));
+        const saved = await saveDoc("Trip", prepareTripForSync(item.doc as Trip));
+        if (saved?.name && item.id.startsWith(LOCAL_PREFIX)) {
+          await rememberSyncedTrip(item.id, saved.name);
+        }
       } else {
         const inspection = { ...(item.doc as VehicleInspectionLog) };
         if (inspection.name?.startsWith(LOCAL_INSPECTION_PREFIX)) delete inspection.name;

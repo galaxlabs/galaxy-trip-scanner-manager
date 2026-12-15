@@ -141,6 +141,10 @@ const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onEditTrip, lang }) 
   const handleCreateTripInvoice = async (e: React.MouseEvent, trip: Trip) => {
     e.stopPropagation();
     if (!trip.name || trip.trip_invoice) return;
+    if (trip.name.startsWith('LOCAL-TRIP-')) {
+      setError("This trip is still syncing to the server. Please try again in a moment.");
+      return;
+    }
     setActionLoading(`invoice:${trip.name}`);
     try {
       if (Number(trip.trip_value || 0) <= 0) {

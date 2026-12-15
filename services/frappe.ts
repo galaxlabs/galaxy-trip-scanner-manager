@@ -4,7 +4,7 @@
 
 import { sanitizePassengerPayload } from "./documentType.js";
 import type { TripInvoice } from "../types";
-import { cacheCurrentUser, cacheDoc, cacheList, getCachedCurrentUser, getCachedDoc, getCachedList, getQueuedTrips, getQueuedInspections, isOfflineSaveCandidate } from "./offlineQueue";
+import { cacheCurrentUser, cacheDoc, cacheList, getCachedCurrentUser, getCachedDoc, getCachedList, getOfflineQueueItems, getQueuedTrips, getQueuedInspections, getSyncedTripName, isLocalTripName, isOfflineSaveCandidate, rememberSyncedTrip, removeOfflineQueueItem } from "./offlineQueue";
 import { matchesInspectionFilters } from "./inspection.js";
 
 const CREATE_TRIP_INVOICE_METHOD =
@@ -279,6 +279,13 @@ export class FrappeClient {
       const cached = await getCachedDoc(doctype, name);
       if (cached) return { message: cached, offline: true };
     }
+    // Temporary offline trip: open the real server trip if it has synced, else the copy on this device.
+    if (doctype === 'Trip' && isLocalTripName(name)) {
+      const serverName = await getSyncedTripName(name);
+      if (serverName) return this.getDoc(doctype, serverName);
+      const cached = await getCachedDoc(doctype, name);
+      if (cached) return { message: cached, offline: true };
+    }
     try {
       const res = await this.fetch("frappe.client.get", { doctype, name });
       await cacheDoc(doctype, name, res.message).catch(() => {});
@@ -292,10 +299,30 @@ export class FrappeClient {
   }
 
   static async saveDoc(doctype: string, doc: any) {
-  const isNew = !doc?.name;
-
   // 1) clone
   const clean: any = { ...(doc || {}) };
+
+  // A trip saved offline carries a temporary LOCAL-TRIP-* name that the server never has.
+  // Use its real server name if it has synced; otherwise create it once and drop the queued copy
+  // so the background sync does not create it a second time.
+  let localTripName: string | null = null;
+  if (doctype === "Trip" && isLocalTripName(clean.name)) {
+    localTripName = clean.name;
+    const serverName = await getSyncedTripName(clean.name);
+    if (serverName) {
+      clean.name = serverName;
+      localTripName = null;
+    } else {
+      const stillQueued = (await getOfflineQueueItems().catch(() => [])).some((item) => item.id === clean.name);
+      if (!stillQueued) {
+        // Sent to the server earlier (before names were tracked); saving again would make a copy.
+        throw new Error("This trip was already sent to the server. Please open it again from the Trips list.");
+      }
+      await removeOfflineQueueItem(clean.name).catch(() => {});
+      delete clean.name;
+    }
+  }
+  const isNew = !clean.name;
 
   // 2) remove internal/readonly fields (server will set these)
   const internalFields = [
@@ -348,6 +375,7 @@ export class FrappeClient {
     const payload = { doc: JSON.stringify(docToSave) };
       const res = await this.fetch(method, payload, { method: "POST" });
       if (res.message?.name) await cacheDoc(doctype, res.message.name, res.message).catch(() => {});
+      if (localTripName && res.message?.name) await rememberSyncedTrip(localTripName, res.message.name).catch(() => {});
       return res.message;
   };
 
