@@ -51,15 +51,22 @@ export default function StaffScanPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
 
-  const scan = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  const pick = (list: FileList | null) => {
+    const chosen = Array.from(list || []);
+    setFiles(chosen);
+    if (chosen.length > 0) scan(chosen);
+  };
+
+  const scan = async (files: File[]) => {
+    if (files.length === 0) return;
     setBusy(true);
     setError('');
     setCreated('');
     try {
       const payload = await Promise.all(
-        Array.from(files).map(async (file) => {
+        files.map(async (file) => {
           const img = await readAsBase64(file);
           return { name: file.name, mime: img.mime, data: img.data };
         })
@@ -112,7 +119,20 @@ export default function StaffScanPage() {
       <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-5">
         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">1. Upload documents</p>
         <p className="mt-1 text-xs font-bold text-slate-500">Iqama, driving licence, vehicle registration, insurance, operation card. JPG, PNG or WEBP.</p>
-        <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => scan(e.target.files)} className="mt-3 block w-full text-sm" />
+        <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} className="mt-3 block w-full text-sm" />
+        {files.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <span className="text-xs font-bold text-slate-500">{files.length} file{files.length > 1 ? 's' : ''} selected</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => scan(files)}
+              className="rounded-2xl bg-blue-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white disabled:opacity-50"
+            >
+              {busy ? 'Scanning…' : readings.length > 0 ? 'Rescan' : 'Scan'}
+            </button>
+          </div>
+        )}
       </div>
 
       {busy && <p className="text-[11px] font-black uppercase tracking-widest text-blue-600">Reading documents…</p>}
