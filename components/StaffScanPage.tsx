@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
 
 type Reading = { file: string; doc_type?: string; error?: string; [key: string]: any };
+type VehicleOption = { name: string; plate: string; make: string; model: string; assigned_to: string };
 type DocRow = { document_type: string; document_no: string; issue_date: string | null; expiry_date: string | null };
 type Proposal = {
   staff: { full_name: string; nationality: string; date_of_birth: string; iqama_no: string };
@@ -47,11 +48,25 @@ function readAsBase64(file: File): Promise<{ mime: string; data: string }> {
 export default function StaffScanPage() {
   const [readings, setReadings] = useState<Reading[]>([]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [form, setForm] = useState({ full_name: '', mobile_no: '', email: '', company_name: '', nationality: '', date_of_birth: '', plate: '', make: '', model: '' });
+  const [form, setForm] = useState({ full_name: '', mobile_no: '', email: '', company_name: '', nationality: '', date_of_birth: '', vehicle: '', plate: '', make: '', model: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
+  const [companies, setCompanies] = useState<string[]>([]);
+
+  useEffect(() => {
+    FrappeClient.fetch('tms.api.staff_onboarding.scan_options', {}, { method: 'POST' })
+      .then((res: any) => {
+        const data = res?.message || {};
+        setVehicles(data.vehicles || []);
+        const list: string[] = data.companies || [];
+        setCompanies(list);
+        if (list.length === 1) setForm((prev) => ({ ...prev, company_name: prev.company_name || list[0] }));
+      })
+      .catch(() => undefined);
+  }, []);
 
   const pick = (list: FileList | null) => {
     const chosen = Array.from(list || []);
@@ -160,11 +175,30 @@ export default function StaffScanPage() {
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Full name</span><input className={input} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Mobile (+966…)</span><input className={input} value={form.mobile_no} onChange={(e) => setForm({ ...form, mobile_no: e.target.value })} /></label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Email (for login)</span><input className={input} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Company</span><input className={input} value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Company</span>{companies.length > 0 ? (
+              <select className={input} value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })}>
+                <option value="">Select company</option>
+                {companies.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            ) : (
+              <input className={input} value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
+            )}</label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Nationality</span><input className={input} value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value })} /></label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Date of birth</span><input type="date" className={input} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} /></label>
+            <label className="space-y-1 md:col-span-2"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle</span>
+              <select className={input} value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })}>
+                <option value="">New vehicle from the scan (plate below)</option>
+                {vehicles.map((v) => (
+                  <option key={v.name} value={v.name}>
+                    {[v.plate || v.name, [v.make, v.model].filter(Boolean).join(' '), v.assigned_to ? `assigned to ${v.assigned_to}` : 'free'].filter(Boolean).join(' · ')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!form.vehicle && (<>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle plate</span><input className={input} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} /></label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div></label>
+            </>)}
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -175,7 +209,7 @@ export default function StaffScanPage() {
           <button type="button" onClick={create} disabled={busy || !form.full_name || !form.mobile_no || !form.company_name} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-widest text-white disabled:opacity-50">
             Create staff
           </button>
-          <p className="text-[10px] font-bold text-slate-400">Mobile, company and full name are required. A vehicle with the same plate is reused, not duplicated.</p>
+          <p className="text-[10px] font-bold text-slate-400">Mobile, company and full name are required. Pick an existing vehicle, or leave it on New and a vehicle with the scanned plate is created (an existing plate is reused, not duplicated).</p>
         </div>
       )}
     </div>
