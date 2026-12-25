@@ -5,7 +5,7 @@ type Reading = { file: string; doc_type?: string; error?: string; [key: string]:
 type VehicleOption = { name: string; plate: string; make: string; model: string; assigned_to: string };
 type DocRow = { document_type: string; document_no: string; issue_date: string | null; expiry_date: string | null };
 type Proposal = {
-  staff: { full_name: string; nationality: string; date_of_birth: string; iqama_no: string };
+  staff: { full_name: string; nationality: string; date_of_birth: string; iqama_no: string; company?: string; employer_name?: string };
   staff_documents: DocRow[];
   vehicle: { plate: string; make: string; model: string; owner_name: string };
   vehicle_documents: DocRow[];
@@ -91,14 +91,18 @@ export default function StaffScanPage() {
       setReadings(data.files || []);
       const p: Proposal = data.proposal;
       setProposal(p);
+      const plateKey = (v: string) => (v || '').replace(/[^0-9A-Za-z\u0600-\u06FF]/g, '').toUpperCase();
+      const known = p.vehicle.plate ? vehicles.find((v) => plateKey(v.plate) === plateKey(p.vehicle.plate)) : undefined;
       setForm((prev) => ({
         ...prev,
+        company_name: p.staff.company || prev.company_name,
+        vehicle: known ? known.name : prev.vehicle,
         full_name: p.staff.full_name || prev.full_name,
         nationality: p.staff.nationality || prev.nationality,
         date_of_birth: p.staff.date_of_birth || prev.date_of_birth,
-        plate: p.vehicle.plate || prev.plate,
-        make: p.vehicle.make || prev.make,
-        model: p.vehicle.model || prev.model,
+        plate: known ? known.plate : p.vehicle.plate || prev.plate,
+        make: known ? known.make : p.vehicle.make || prev.make,
+        model: known ? known.model : p.vehicle.model || prev.model,
       }));
     } catch (err: any) {
       setError(String(err?.message || err));
@@ -182,11 +186,14 @@ export default function StaffScanPage() {
               </select>
             ) : (
               <input className={input} value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
-            )}</label>
+            )}{proposal.staff.employer_name && <span className="block text-[10px] font-bold text-slate-400">Iqama employer: {proposal.staff.employer_name}{proposal.staff.company ? '' : ' (no matching company, pick one)'}</span>}</label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Nationality</span><input className={input} value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value })} /></label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Date of birth</span><input type="date" className={input} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} /></label>
             <label className="space-y-1 md:col-span-2"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle</span>
-              <select className={input} value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })}>
+              <select className={input} value={form.vehicle} onChange={(e) => {
+                const v = vehicles.find((x) => x.name === e.target.value);
+                setForm(v ? { ...form, vehicle: v.name, plate: v.plate, make: v.make, model: v.model } : { ...form, vehicle: '' });
+              }}>
                 <option value="">New vehicle from the scan (plate below)</option>
                 {vehicles.map((v) => (
                   <option key={v.name} value={v.name}>
@@ -195,10 +202,8 @@ export default function StaffScanPage() {
                 ))}
               </select>
             </label>
-            {!form.vehicle && (<>
-            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle plate</span><input className={input} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} /></label>
-            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div></label>
-            </>)}
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle plate</span><input className={input} readOnly={!!form.vehicle} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} /></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} readOnly={!!form.vehicle} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} readOnly={!!form.vehicle} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div></label>
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
