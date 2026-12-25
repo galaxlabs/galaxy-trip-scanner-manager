@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
 
-type Reading = { file: string; doc_type?: string; error?: string; [key: string]: any };
-type VehicleOption = { name: string; plate: string; make: string; model: string; registration_no: string; chassis_no: string; color: string; insurance_company: string; policy_no: string; insurance_start: string; insurance_end: string; assigned_to: string };
+export type Reading = { file: string; doc_type?: string; error?: string; [key: string]: any };
+export type VehicleOption = { name: string; plate: string; make: string; model: string; registration_no: string; chassis_no: string; color: string; insurance_company: string; policy_no: string; insurance_start: string; insurance_end: string; assigned_to: string };
 type DocRow = { document_type: string; document_no: string; issue_date: string | null; expiry_date: string | null };
 type Proposal = {
   staff: { full_name: string; nationality: string; date_of_birth: string; iqama_no: string; company?: string; employer_name?: string };
@@ -11,7 +11,7 @@ type Proposal = {
   vehicle_documents: DocRow[];
 };
 
-const VEHICLE_EXTRA: [string, string, string][] = [
+export const VEHICLE_EXTRA: [string, string, string][] = [
   ['registration_no', 'Registration (serial) no', 'text'],
   ['chassis_no', 'Chassis no', 'text'],
   ['color', 'Colour', 'text'],
@@ -23,13 +23,13 @@ const VEHICLE_EXTRA: [string, string, string][] = [
 const VEHICLE_KEYS = ['plate', 'make', 'model', ...VEHICLE_EXTRA.map(([k]) => k)];
 
 // Existing vehicle: its saved values, with scanned values filling its blanks. New vehicle: scanned values.
-function vehicleFields(known: Record<string, any> | undefined, scanned: Record<string, any> | undefined, prev: Record<string, any>) {
+export function vehicleFields(known: Record<string, any> | undefined, scanned: Record<string, any> | undefined, prev: Record<string, any>) {
   const out: Record<string, string> = {};
   for (const k of VEHICLE_KEYS) out[k] = (known && known[k]) || (scanned && scanned[k]) || (known ? '' : prev[k] || '');
   return out;
 }
 
-const DOC_LABEL: Record<string, string> = {
+export const DOC_LABEL: Record<string, string> = {
   iqama: 'Iqama',
   driving_license: 'Driving licence',
   vehicle_registration: 'Vehicle registration',
@@ -39,7 +39,7 @@ const DOC_LABEL: Record<string, string> = {
 };
 
 // Shrinks photos before upload so each request stays under the proxy's body limit.
-function readAsBase64(file: File): Promise<{ mime: string; data: string }> {
+export function readAsBase64(file: File): Promise<{ mime: string; data: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
