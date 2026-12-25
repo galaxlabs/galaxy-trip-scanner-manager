@@ -1,3 +1,4 @@
+import { clearAllScanDrafts } from "./scanDraft";
 // services/frappe.ts
 // ✅ Vite frontend -> calls Vercel proxy (/api/frappe)
 // ✅ No direct calls to tms.galaxylabs.online from browser (avoids CORS)
@@ -26,6 +27,7 @@ export class FrappeClient {
   static clearStoredSession(clearOffline = true) {
     localStorage.removeItem("frappe_user");
     localStorage.removeItem("frappe_portal_token");
+    clearAllScanDrafts();
     if (clearOffline) localStorage.removeItem("frappe_offline_session_active");
   }
 

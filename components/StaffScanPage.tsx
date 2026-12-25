@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
+import { clearScanDraft, keepEdits, loadScanDraft, saveScanDraft } from '../services/scanDraft';
 
 export type Reading = { file: string; doc_type?: string; error?: string; [key: string]: any };
 export type VehicleOption = { name: string; plate: string; make: string; model: string; registration_no: string; chassis_no: string; color: string; insurance_company: string; policy_no: string; insurance_start: string; insurance_end: string; assigned_to: string };
@@ -77,10 +78,15 @@ export function readAsBase64(file: File): Promise<{ mime: string; data: string }
   });
 }
 
+const EMPTY_FORM = { full_name: '', mobile_no: '', email: '', company_name: '', nationality: '', date_of_birth: '', vehicle: '', plate: '', make: '', model: '', registration_no: '', chassis_no: '', color: '', insurance_company: '', policy_no: '', insurance_start: '', insurance_end: '' };
+type StaffDraft = { readings: Reading[]; proposal: Proposal | null; form: typeof EMPTY_FORM; auto: Record<string, string> };
+
 export default function StaffScanPage() {
-  const [readings, setReadings] = useState<Reading[]>([]);
-  const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [form, setForm] = useState({ full_name: '', mobile_no: '', email: '', company_name: '', nationality: '', date_of_birth: '', vehicle: '', plate: '', make: '', model: '', registration_no: '', chassis_no: '', color: '', insurance_company: '', policy_no: '', insurance_start: '', insurance_end: '' });
+  const [draft] = useState(() => loadScanDraft<StaffDraft>('staff'));
+  const [readings, setReadings] = useState<Reading[]>(draft?.readings || []);
+  const [proposal, setProposal] = useState<Proposal | null>(draft?.proposal || null);
+  const [form, setForm] = useState({ ...EMPTY_FORM, ...(draft?.form || {}) });
+  const [auto, setAuto] = useState<Record<string, string>>(draft?.auto || {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState('');
@@ -100,13 +106,27 @@ export default function StaffScanPage() {
       .catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    if (proposal) saveScanDraft('staff', { readings, proposal, form, auto });
+  }, [readings, proposal, form, auto]);
+
+  const startOver = () => {
+    clearScanDraft('staff');
+    setReadings([]);
+    setProposal(null);
+    setFiles([]);
+    setAuto({});
+    setError('');
+    setForm({ ...EMPTY_FORM, company_name: companies.length === 1 ? companies[0] : '' });
+  };
+
   const pick = (list: FileList | null) => {
     const chosen = Array.from(list || []);
     setFiles(chosen);
     if (chosen.length > 0) scan(chosen);
   };
 
-  const scan = async (files: File[]) => {
+  const scan = async (files: File[], force = false) => {
     if (files.length === 0) return;
     setBusy(true);
     setError('');
@@ -118,22 +138,24 @@ export default function StaffScanPage() {
           return { name: file.name, mime: img.mime, data: img.data };
         })
       );
-      const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.scan_documents', { files: payload }, { method: 'POST' });
+      const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.scan_documents', { files: payload, previous: readings, force: force ? 1 : 0 }, { method: 'POST' });
       const data = res?.message || {};
       setReadings(data.files || []);
       const p: Proposal = data.proposal;
       setProposal(p);
       const plateKey = (v: string) => (v || '').replace(/[^0-9A-Za-z\u0600-\u06FF]/g, '').toUpperCase();
       const known = p.vehicle.plate ? vehicles.find((v) => plateKey(v.plate) === plateKey(p.vehicle.plate)) : undefined;
-      setForm((prev) => ({
-        ...prev,
-        company_name: p.staff.company || prev.company_name,
-        vehicle: known ? known.name : prev.vehicle,
-        full_name: p.staff.full_name || prev.full_name,
-        nationality: p.staff.nationality || prev.nationality,
-        date_of_birth: p.staff.date_of_birth || prev.date_of_birth,
-        ...vehicleFields(known, p.vehicle, prev),
-      }));
+      const filled = {
+        ...form,
+        company_name: p.staff.company || form.company_name,
+        vehicle: known ? known.name : form.vehicle,
+        full_name: p.staff.full_name || form.full_name,
+        nationality: p.staff.nationality || form.nationality,
+        date_of_birth: p.staff.date_of_birth || form.date_of_birth,
+        ...vehicleFields(known, p.vehicle, form),
+      };
+      setForm((prev) => keepEdits(prev, filled, auto));
+      setAuto(filled);
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -154,6 +176,7 @@ export default function StaffScanPage() {
       const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.create_staff_from_scan', { payload }, { method: 'POST' });
       const done = res?.message || {};
       setCreated(`Staff created: ${done.staff}${done.vehicle ? ` · Vehicle ${done.vehicle_created ? 'created' : 'linked'}: ${done.vehicle}` : ''}`);
+      startOver();
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -170,17 +193,21 @@ export default function StaffScanPage() {
         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">1. Upload documents</p>
         <p className="mt-1 text-xs font-bold text-slate-500">Iqama, driving licence, vehicle registration, insurance, operation card. JPG, PNG or WEBP.</p>
         <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} className="mt-3 block w-full text-sm" />
-        {files.length > 0 && (
+        {(files.length > 0 || readings.length > 0) && (
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <span className="text-xs font-bold text-slate-500">{files.length} file{files.length > 1 ? 's' : ''} selected</span>
+            {files.length > 0 && <><span className="text-xs font-bold text-slate-500">{files.length} file{files.length > 1 ? 's' : ''} selected</span>
             <button
               type="button"
               disabled={busy}
-              onClick={() => scan(files)}
+              onClick={() => scan(files, readings.length > 0)}
               className="rounded-2xl bg-blue-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white disabled:opacity-50"
             >
               {busy ? 'Scanning…' : readings.length > 0 ? 'Rescan' : 'Scan'}
+            </button></>}
+            <button type="button" disabled={busy} onClick={() => { startOver(); setCreated(''); }} className="rounded-2xl border border-slate-200 px-5 py-2 text-xs font-black uppercase tracking-widest text-slate-600 disabled:opacity-50">
+              Clear, start new
             </button>
+            {readings.length > 0 && <span className="text-[10px] font-bold text-slate-400">Saved on this device. You can add the other papers one by one, or refresh the page.</span>}
           </div>
         )}
       </div>
@@ -192,8 +219,8 @@ export default function StaffScanPage() {
       {readings.length > 0 && (
         <div className="space-y-2">
           <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">What was read</p>
-          {readings.map((r) => (
-            <div key={r.file} className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm">
+          {readings.map((r, i) => (
+            <div key={`${r.file}-${i}`} className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm">
               <span className="font-bold text-slate-700">{r.file}</span>
               <span className={`text-[10px] font-black uppercase ${r.error || r.doc_type === 'unknown' ? 'text-red-600' : 'text-emerald-700'}`}>
                 {r.error || DOC_LABEL[r.doc_type || 'unknown']}
