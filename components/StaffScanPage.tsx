@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
+import ScanResult from './ScanResult';
+import type { ScanResultData } from './ScanResult';
 import { clearScanDraft, keepEdits, loadScanDraft, saveScanDraft } from '../services/scanDraft';
 
 export type Reading = { file: string; doc_type?: string; error?: string; [key: string]: any };
@@ -89,7 +91,7 @@ export default function StaffScanPage() {
   const [auto, setAuto] = useState<Record<string, string>>(draft?.auto || {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [created, setCreated] = useState('');
+  const [result, setResult] = useState<ScanResultData | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
   const [companies, setCompanies] = useState<string[]>([]);
@@ -130,7 +132,7 @@ export default function StaffScanPage() {
     if (files.length === 0) return;
     setBusy(true);
     setError('');
-    setCreated('');
+    setResult(null);
     try {
       const payload = await Promise.all(
         files.map(async (file) => {
@@ -167,18 +169,30 @@ export default function StaffScanPage() {
     if (!proposal) return;
     setBusy(true);
     setError('');
+    setResult(null);
     try {
       const payload = {
         ...form,
         staff_documents: proposal.staff_documents,
         vehicle_documents: proposal.vehicle_documents,
+        accept_exists: 1,
       };
       const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.create_staff_from_scan', { payload }, { method: 'POST' });
       const done = res?.message || {};
-      setCreated(`Staff created: ${done.staff}${done.vehicle ? ` · Vehicle ${done.vehicle_created ? 'created' : 'linked'}: ${done.vehicle}` : ''}`);
+      const rows: [string, string][] = [['Name', done.full_name || done.staff], ['Mobile', done.mobile_no], ['Company', done.company]];
+      if (done.already_exists) {
+        setResult({
+          kind: 'exists',
+          title: 'This staff member already exists',
+          rows: [...rows, ['Vehicle', done.vehicle], ['Created', done.created_on]],
+          note: `Found by ${done.matched_by}. Nothing was added or changed. Press "Clear, start new" for the next person.`,
+        });
+        return;
+      }
       startOver();
+      setResult({ kind: 'ok', title: 'Staff created', rows: [...rows, [done.vehicle_created ? 'New vehicle' : 'Vehicle', done.vehicle]], note: 'Saved. The form is empty and ready for the next person.' });
     } catch (err: any) {
-      setError(String(err?.message || err));
+      setResult({ kind: 'error', title: 'Not saved', rows: [['Reason', String(err?.message || err)]], note: 'Your scan and the form are kept. Correct the form and press the button again.' });
     } finally {
       setBusy(false);
     }
@@ -204,7 +218,7 @@ export default function StaffScanPage() {
             >
               {busy ? 'Scanning…' : readings.length > 0 ? 'Rescan' : 'Scan'}
             </button></>}
-            <button type="button" disabled={busy} onClick={() => { startOver(); setCreated(''); }} className="rounded-2xl border border-slate-200 px-5 py-2 text-xs font-black uppercase tracking-widest text-slate-600 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => { startOver(); setResult(null); }} className="rounded-2xl border border-slate-200 px-5 py-2 text-xs font-black uppercase tracking-widest text-slate-600 disabled:opacity-50">
               Clear, start new
             </button>
             {readings.length > 0 && <span className="text-[10px] font-bold text-slate-400">Saved on this device. You can add the other papers one by one, or refresh the page.</span>}
@@ -214,7 +228,6 @@ export default function StaffScanPage() {
 
       {busy && <p className="text-[11px] font-black uppercase tracking-widest text-blue-600">Reading documents…</p>}
       {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</p>}
-      {created && <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-800">{created}</p>}
 
       {readings.length > 0 && (
         <div className="space-y-2">
@@ -278,11 +291,13 @@ export default function StaffScanPage() {
           </div>
 
           <button type="button" onClick={create} disabled={busy || !form.full_name || !form.mobile_no || !form.company_name || missingVehicle} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-widest text-white disabled:opacity-50">
-            Create staff and vehicle
+            {busy ? 'Please wait…' : 'Create staff and vehicle'}
           </button>
           <p className="text-[10px] font-bold text-slate-400">Mobile, company and full name are required. One button creates the staff and the vehicle together and links them. Pick an existing vehicle (its blank fields are filled from the scan), or leave it on New to create one from the registration card. An existing plate is reused, not duplicated.</p>
         </div>
       )}
+
+      <ScanResult result={result} />
     </div>
   );
 }
