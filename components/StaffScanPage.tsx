@@ -5,9 +5,10 @@ export type Reading = { file: string; doc_type?: string; error?: string; [key: s
 export type VehicleOption = { name: string; plate: string; make: string; model: string; registration_no: string; chassis_no: string; color: string; insurance_company: string; policy_no: string; insurance_start: string; insurance_end: string; assigned_to: string };
 type DocRow = { document_type: string; document_no: string; issue_date: string | null; expiry_date: string | null };
 type Proposal = {
-  staff: { full_name: string; nationality: string; date_of_birth: string; iqama_no: string; company?: string; employer_name?: string };
+  staff: { full_name: string; nationality: string; date_of_birth: string; iqama_no: string; company?: string; employer_name?: string; company_source?: string };
   staff_documents: DocRow[];
-  vehicle: { plate: string; make: string; model: string; owner_name: string; registration_no?: string; chassis_no?: string; color?: string; insurance_company?: string; policy_no?: string; insurance_start?: string; insurance_end?: string };
+  vehicle: { plate: string; make: string; model: string; owner_name: string; registration_no?: string; chassis_no?: string; color?: string; insurance_company?: string; policy_no?: string; insurance_start?: string; insurance_end?: string; body_type?: string; model_year?: string; model_suggested?: string };
+  warnings?: string[];
   vehicle_documents: DocRow[];
 };
 
@@ -27,6 +28,19 @@ export function vehicleFields(known: Record<string, any> | undefined, scanned: R
   const out: Record<string, string> = {};
   for (const k of VEHICLE_KEYS) out[k] = (known && known[k]) || (scanned && scanned[k]) || (known ? '' : prev[k] || '');
   return out;
+}
+
+// What the registration card says about the vehicle, and a reminder to check a suggested model.
+export function ModelNote({ scanned, model, locked }: { scanned?: Record<string, any> | null; model: string; locked: boolean }) {
+  if (!scanned) return null;
+  const card = [scanned.body_type, scanned.model_year && `year ${scanned.model_year}`].filter(Boolean).join(' · ');
+  const suggested = !locked && !!scanned.model_suggested && model === scanned.model_suggested;
+  return (
+    <>
+      {card && <span className="block text-[10px] font-bold text-slate-400">On the card: {card}</span>}
+      {suggested && <span className="block text-[10px] font-black text-amber-600">Model is not printed on the card. "{model}" is the usual one for {scanned.make}; check it.</span>}
+    </>
+  );
 }
 
 export const DOC_LABEL: Record<string, string> = {
@@ -192,6 +206,8 @@ export default function StaffScanPage() {
       {proposal && (
         <div className="space-y-4 rounded-3xl border border-slate-100 bg-white p-5">
           <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">2. Review and create</p>
+          {proposal.staff.iqama_no && <p className="text-xs font-bold text-slate-600">ID number: {proposal.staff.iqama_no}</p>}
+          {(proposal.warnings || []).map((w) => <p key={w} className="rounded-2xl bg-amber-50 px-4 py-3 text-xs font-black text-amber-800">{w}</p>)}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Full name</span><input className={input} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Mobile (+966…)</span><input className={input} value={form.mobile_no} onChange={(e) => setForm({ ...form, mobile_no: e.target.value })} /></label>
@@ -203,7 +219,7 @@ export default function StaffScanPage() {
               </select>
             ) : (
               <input className={input} value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
-            )}{proposal.staff.employer_name && <span className="block text-[10px] font-bold text-slate-400">Iqama employer: {proposal.staff.employer_name}{proposal.staff.company ? '' : ' (no matching company, pick one)'}</span>}</label>
+            )}{proposal.staff.employer_name && <span className="block text-[10px] font-bold text-slate-400">Iqama employer: {proposal.staff.employer_name}{!proposal.staff.company ? ' (no matching company, pick one)' : proposal.staff.company_source !== 'iqama' ? ' (not this company: it was taken from the vehicle papers, check it)' : ''}</span>}</label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Nationality</span><input className={input} value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value })} /></label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Date of birth</span><input type="date" className={input} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} /></label>
             <label className="space-y-1 md:col-span-2"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle</span>
@@ -220,7 +236,7 @@ export default function StaffScanPage() {
               </select>
             </label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle plate</span><input className={input} readOnly={!!form.vehicle} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} /></label>
-            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} readOnly={!!form.vehicle} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} readOnly={!!form.vehicle} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div>{missingVehicle && <span className="block text-[10px] font-black text-red-600">Make and model are required for a new vehicle</span>}</label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} readOnly={!!form.vehicle} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} readOnly={!!form.vehicle} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div>{missingVehicle && <span className="block text-[10px] font-black text-red-600">Make and model are required for a new vehicle</span>}<ModelNote scanned={proposal.vehicle} model={form.model} locked={!!form.vehicle} /></label>
             {VEHICLE_EXTRA.map(([key, label, type]) => (
               <label key={key} className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">{label}</span>
                 <input type={type} className={input} readOnly={!!form.vehicle && !!(vehicles.find((v) => v.name === form.vehicle) as any)?.[key]} value={(form as any)[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
