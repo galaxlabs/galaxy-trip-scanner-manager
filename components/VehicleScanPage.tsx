@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
+import { clearScanDraft, keepEdits, loadScanDraft, saveScanDraft } from '../services/scanDraft';
 import { DOC_LABEL, ModelNote, readAsBase64, VEHICLE_EXTRA, vehicleFields } from './StaffScanPage';
 import type { Reading, VehicleOption } from './StaffScanPage';
 
@@ -11,12 +12,14 @@ const plateKey = (v: string) => (v || '').replace(/[^0-9A-Za-z\u0600-\u06FF]/g, 
 
 // Admin: save a vehicle once from its papers; later it is picked from the list with all details.
 export default function VehicleScanPage() {
+  const [draft] = useState(() => loadScanDraft<{ readings: Reading[]; scanned: ScannedVehicle | null; documents: DocRow[]; form: Record<string, string>; auto: Record<string, string> }>('vehicle'));
   const [files, setFiles] = useState<File[]>([]);
-  const [readings, setReadings] = useState<Reading[]>([]);
-  const [scanned, setScanned] = useState<ScannedVehicle | null>(null);
-  const [documents, setDocuments] = useState<DocRow[]>([]);
+  const [readings, setReadings] = useState<Reading[]>(draft?.readings || []);
+  const [scanned, setScanned] = useState<ScannedVehicle | null>(draft?.scanned || null);
+  const [documents, setDocuments] = useState<DocRow[]>(draft?.documents || []);
   const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
-  const [form, setForm] = useState<Record<string, string>>(EMPTY);
+  const [form, setForm] = useState<Record<string, string>>({ ...EMPTY, ...(draft?.form || {}) });
+  const [auto, setAuto] = useState<Record<string, string>>(draft?.auto || {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
@@ -28,7 +31,22 @@ export default function VehicleScanPage() {
 
   useEffect(() => { loadVehicles(); }, []);
 
-  const scan = async (list: File[]) => {
+  useEffect(() => {
+    if (scanned) saveScanDraft('vehicle', { readings, scanned, documents, form, auto });
+  }, [readings, scanned, documents, form, auto]);
+
+  const startOver = () => {
+    clearScanDraft('vehicle');
+    setReadings([]);
+    setScanned(null);
+    setDocuments([]);
+    setFiles([]);
+    setAuto({});
+    setError('');
+    setForm(EMPTY);
+  };
+
+  const scan = async (list: File[], force = false) => {
     if (list.length === 0) return;
     setBusy(true);
     setError('');
@@ -38,14 +56,16 @@ export default function VehicleScanPage() {
         const img = await readAsBase64(file);
         return { name: file.name, mime: img.mime, data: img.data };
       }));
-      const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.scan_documents', { files: payload }, { method: 'POST' });
+      const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.scan_documents', { files: payload, previous: readings, force: force ? 1 : 0 }, { method: 'POST' });
       const data = res?.message || {};
       setReadings(data.files || []);
       const v: ScannedVehicle = data.proposal?.vehicle || {};
       setScanned(v);
       setDocuments(data.proposal?.vehicle_documents || []);
       const known = v.plate ? vehicles.find((x) => plateKey(x.plate) === plateKey(v.plate)) : undefined;
-      setForm((prev) => ({ ...prev, vehicle: known ? known.name : '', ...vehicleFields(known, v, prev) }));
+      const filled = { ...form, vehicle: known ? known.name : '', ...vehicleFields(known, v, form) };
+      setForm((prev) => keepEdits(prev, filled, auto));
+      setAuto(filled);
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -72,7 +92,7 @@ export default function VehicleScanPage() {
       const done = res?.message || {};
       setSaved(`Vehicle ${done.vehicle_created ? 'created' : 'updated'}: ${done.vehicle}. It now appears in the vehicle list on Scan New Staff.`);
       await loadVehicles();
-      setForm((prev) => ({ ...prev, vehicle: done.vehicle || prev.vehicle }));
+      startOver();
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -92,11 +112,14 @@ export default function VehicleScanPage() {
         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">1. Upload vehicle papers</p>
         <p className="mt-1 text-xs font-bold text-slate-500">Registration card (istimara), insurance, operation card. JPG, PNG or WEBP.</p>
         <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} className="mt-3 block w-full text-sm" />
-        {files.length > 0 && (
+        {(files.length > 0 || readings.length > 0) && (
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <span className="text-xs font-bold text-slate-500">{files.length} file{files.length > 1 ? 's' : ''} selected</span>
-            <button type="button" disabled={busy} onClick={() => scan(files)} className="rounded-2xl bg-blue-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white disabled:opacity-50">
+            {files.length > 0 && <><span className="text-xs font-bold text-slate-500">{files.length} file{files.length > 1 ? 's' : ''} selected</span>
+            <button type="button" disabled={busy} onClick={() => scan(files, readings.length > 0)} className="rounded-2xl bg-blue-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white disabled:opacity-50">
               {busy ? 'Scanning…' : readings.length > 0 ? 'Rescan' : 'Scan'}
+            </button></>}
+            <button type="button" disabled={busy} onClick={() => { startOver(); setSaved(''); }} className="rounded-2xl border border-slate-200 px-5 py-2 text-xs font-black uppercase tracking-widest text-slate-600 disabled:opacity-50">
+              Clear, start new
             </button>
           </div>
         )}
@@ -109,8 +132,8 @@ export default function VehicleScanPage() {
       {readings.length > 0 && (
         <div className="space-y-2">
           <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">What was read</p>
-          {readings.map((r) => (
-            <div key={r.file} className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm">
+          {readings.map((r, i) => (
+            <div key={`${r.file}-${i}`} className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm">
               <span className="font-bold text-slate-700">{r.file}</span>
               <span className={`text-[10px] font-black uppercase ${r.error || r.doc_type === 'unknown' ? 'text-red-600' : 'text-emerald-700'}`}>{r.error || DOC_LABEL[r.doc_type || 'unknown']}</span>
             </div>
