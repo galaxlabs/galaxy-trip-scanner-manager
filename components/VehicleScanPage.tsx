@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
-import { DOC_LABEL, readAsBase64, VEHICLE_EXTRA, vehicleFields } from './StaffScanPage';
+import { DOC_LABEL, ModelNote, readAsBase64, VEHICLE_EXTRA, vehicleFields } from './StaffScanPage';
 import type { Reading, VehicleOption } from './StaffScanPage';
 
 type DocRow = { document_type: string; document_no: string; issue_date: string | null; expiry_date: string | null };
@@ -134,6 +134,7 @@ export default function VehicleScanPage() {
           {fields.map(([key, label, type]) => (
             <label key={key} className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">{label}</span>
               <input type={type} className={input} readOnly={locked(key) || (!!form.vehicle && ['plate', 'make', 'model'].includes(key))} value={form[key] || ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+              {key === 'model' && <ModelNote scanned={scanned} model={form.model} locked={!!form.vehicle} />}
             </label>
           ))}
         </div>
