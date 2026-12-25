@@ -147,6 +147,7 @@ export default function StaffScanPage() {
     }
   };
 
+  const missingVehicle = !form.vehicle && !!form.plate.trim() && (!form.make.trim() || !form.model.trim());
   const input = 'w-full rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm font-bold text-slate-800';
 
   return (
@@ -219,7 +220,7 @@ export default function StaffScanPage() {
               </select>
             </label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle plate</span><input className={input} readOnly={!!form.vehicle} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} /></label>
-            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} readOnly={!!form.vehicle} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} readOnly={!!form.vehicle} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div></label>
+            <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} readOnly={!!form.vehicle} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} readOnly={!!form.vehicle} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div>{missingVehicle && <span className="block text-[10px] font-black text-red-600">Make and model are required for a new vehicle</span>}</label>
             {VEHICLE_EXTRA.map(([key, label, type]) => (
               <label key={key} className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">{label}</span>
                 <input type={type} className={input} readOnly={!!form.vehicle && !!(vehicles.find((v) => v.name === form.vehicle) as any)?.[key]} value={(form as any)[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
@@ -233,7 +234,7 @@ export default function StaffScanPage() {
             <DocList title="Vehicle documents" rows={proposal.vehicle_documents} />
           </div>
 
-          <button type="button" onClick={create} disabled={busy || !form.full_name || !form.mobile_no || !form.company_name} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-widest text-white disabled:opacity-50">
+          <button type="button" onClick={create} disabled={busy || !form.full_name || !form.mobile_no || !form.company_name || missingVehicle} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-widest text-white disabled:opacity-50">
             Create staff and vehicle
           </button>
           <p className="text-[10px] font-bold text-slate-400">Mobile, company and full name are required. One button creates the staff and the vehicle together and links them. Pick an existing vehicle (its blank fields are filled from the scan), or leave it on New to create one from the registration card. An existing plate is reused, not duplicated.</p>
