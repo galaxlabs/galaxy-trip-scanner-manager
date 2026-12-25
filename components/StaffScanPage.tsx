@@ -2,14 +2,32 @@ import { useEffect, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
 
 type Reading = { file: string; doc_type?: string; error?: string; [key: string]: any };
-type VehicleOption = { name: string; plate: string; make: string; model: string; assigned_to: string };
+type VehicleOption = { name: string; plate: string; make: string; model: string; registration_no: string; chassis_no: string; color: string; insurance_company: string; policy_no: string; insurance_start: string; insurance_end: string; assigned_to: string };
 type DocRow = { document_type: string; document_no: string; issue_date: string | null; expiry_date: string | null };
 type Proposal = {
   staff: { full_name: string; nationality: string; date_of_birth: string; iqama_no: string; company?: string; employer_name?: string };
   staff_documents: DocRow[];
-  vehicle: { plate: string; make: string; model: string; owner_name: string };
+  vehicle: { plate: string; make: string; model: string; owner_name: string; registration_no?: string; chassis_no?: string; color?: string; insurance_company?: string; policy_no?: string; insurance_start?: string; insurance_end?: string };
   vehicle_documents: DocRow[];
 };
+
+const VEHICLE_EXTRA: [string, string, string][] = [
+  ['registration_no', 'Registration (serial) no', 'text'],
+  ['chassis_no', 'Chassis no', 'text'],
+  ['color', 'Colour', 'text'],
+  ['insurance_company', 'Insurance company', 'text'],
+  ['policy_no', 'Insurance policy no', 'text'],
+  ['insurance_start', 'Insurance start', 'date'],
+  ['insurance_end', 'Insurance end', 'date'],
+];
+const VEHICLE_KEYS = ['plate', 'make', 'model', ...VEHICLE_EXTRA.map(([k]) => k)];
+
+// Existing vehicle: its saved values, with scanned values filling its blanks. New vehicle: scanned values.
+function vehicleFields(known: Record<string, any> | undefined, scanned: Record<string, any> | undefined, prev: Record<string, any>) {
+  const out: Record<string, string> = {};
+  for (const k of VEHICLE_KEYS) out[k] = (known && known[k]) || (scanned && scanned[k]) || (known ? '' : prev[k] || '');
+  return out;
+}
 
 const DOC_LABEL: Record<string, string> = {
   iqama: 'Iqama',
@@ -48,7 +66,7 @@ function readAsBase64(file: File): Promise<{ mime: string; data: string }> {
 export default function StaffScanPage() {
   const [readings, setReadings] = useState<Reading[]>([]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [form, setForm] = useState({ full_name: '', mobile_no: '', email: '', company_name: '', nationality: '', date_of_birth: '', vehicle: '', plate: '', make: '', model: '' });
+  const [form, setForm] = useState({ full_name: '', mobile_no: '', email: '', company_name: '', nationality: '', date_of_birth: '', vehicle: '', plate: '', make: '', model: '', registration_no: '', chassis_no: '', color: '', insurance_company: '', policy_no: '', insurance_start: '', insurance_end: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState('');
@@ -100,9 +118,7 @@ export default function StaffScanPage() {
         full_name: p.staff.full_name || prev.full_name,
         nationality: p.staff.nationality || prev.nationality,
         date_of_birth: p.staff.date_of_birth || prev.date_of_birth,
-        plate: known ? known.plate : p.vehicle.plate || prev.plate,
-        make: known ? known.make : p.vehicle.make || prev.make,
-        model: known ? known.model : p.vehicle.model || prev.model,
+        ...vehicleFields(known, p.vehicle, prev),
       }));
     } catch (err: any) {
       setError(String(err?.message || err));
@@ -123,7 +139,7 @@ export default function StaffScanPage() {
       };
       const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.create_staff_from_scan', { payload }, { method: 'POST' });
       const done = res?.message || {};
-      setCreated(`Staff created: ${done.staff}${done.vehicle ? ` · Vehicle: ${done.vehicle}` : ''}`);
+      setCreated(`Staff created: ${done.staff}${done.vehicle ? ` · Vehicle ${done.vehicle_created ? 'created' : 'linked'}: ${done.vehicle}` : ''}`);
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -192,7 +208,7 @@ export default function StaffScanPage() {
             <label className="space-y-1 md:col-span-2"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle</span>
               <select className={input} value={form.vehicle} onChange={(e) => {
                 const v = vehicles.find((x) => x.name === e.target.value);
-                setForm(v ? { ...form, vehicle: v.name, plate: v.plate, make: v.make, model: v.model } : { ...form, vehicle: '' });
+                setForm(v ? { ...form, vehicle: v.name, ...vehicleFields(v, proposal?.vehicle, form) } : { ...form, vehicle: '', ...vehicleFields(undefined, proposal?.vehicle, form) });
               }}>
                 <option value="">New vehicle from the scan (plate below)</option>
                 {vehicles.map((v) => (
@@ -204,6 +220,12 @@ export default function StaffScanPage() {
             </label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Vehicle plate</span><input className={input} readOnly={!!form.vehicle} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} /></label>
             <label className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">Make / model</span><div className="flex gap-2"><input className={input} readOnly={!!form.vehicle} value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} /><input className={input} readOnly={!!form.vehicle} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div></label>
+            {VEHICLE_EXTRA.map(([key, label, type]) => (
+              <label key={key} className="space-y-1"><span className="text-[10px] font-black uppercase text-slate-400">{label}</span>
+                <input type={type} className={input} readOnly={!!form.vehicle && !!(vehicles.find((v) => v.name === form.vehicle) as any)?.[key]} value={(form as any)[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+              </label>
+            ))}
+            {proposal.vehicle.owner_name && <p className="md:col-span-2 text-[10px] font-bold text-slate-400">Registration owner: {proposal.vehicle.owner_name}</p>}
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -212,9 +234,9 @@ export default function StaffScanPage() {
           </div>
 
           <button type="button" onClick={create} disabled={busy || !form.full_name || !form.mobile_no || !form.company_name} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-widest text-white disabled:opacity-50">
-            Create staff
+            Create staff and vehicle
           </button>
-          <p className="text-[10px] font-bold text-slate-400">Mobile, company and full name are required. Pick an existing vehicle, or leave it on New and a vehicle with the scanned plate is created (an existing plate is reused, not duplicated).</p>
+          <p className="text-[10px] font-bold text-slate-400">Mobile, company and full name are required. One button creates the staff and the vehicle together and links them. Pick an existing vehicle (its blank fields are filled from the scan), or leave it on New to create one from the registration card. An existing plate is reused, not duplicated.</p>
         </div>
       )}
     </div>
