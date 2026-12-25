@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FrappeClient } from '../services/frappe';
+import ScanResult from './ScanResult';
+import type { ScanResultData } from './ScanResult';
 import { clearScanDraft, keepEdits, loadScanDraft, saveScanDraft } from '../services/scanDraft';
 import { DOC_LABEL, ModelNote, readAsBase64, VEHICLE_EXTRA, vehicleFields } from './StaffScanPage';
 import type { Reading, VehicleOption } from './StaffScanPage';
@@ -22,7 +24,7 @@ export default function VehicleScanPage() {
   const [auto, setAuto] = useState<Record<string, string>>(draft?.auto || {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState('');
+  const [result, setResult] = useState<ScanResultData | null>(null);
 
   const loadVehicles = () =>
     FrappeClient.fetch('tms.api.staff_onboarding.scan_options', {}, { method: 'POST' })
@@ -50,7 +52,7 @@ export default function VehicleScanPage() {
     if (list.length === 0) return;
     setBusy(true);
     setError('');
-    setSaved('');
+    setResult(null);
     try {
       const payload = await Promise.all(list.map(async (file) => {
         const img = await readAsBase64(file);
@@ -87,14 +89,16 @@ export default function VehicleScanPage() {
   const save = async () => {
     setBusy(true);
     setError('');
+    setResult(null);
     try {
       const res: any = await FrappeClient.fetch('tms.api.staff_onboarding.create_vehicle_from_scan', { payload: { ...form, vehicle_documents: documents } }, { method: 'POST' });
       const done = res?.message || {};
-      setSaved(`Vehicle ${done.vehicle_created ? 'created' : 'updated'}: ${done.vehicle}. It now appears in the vehicle list on Scan New Staff.`);
+      const rows: [string, string][] = [['Plate', form.plate || done.vehicle], ['Make / model', [form.make, form.model].filter(Boolean).join(' ')], ['Registration no', form.registration_no]];
       await loadVehicles();
       startOver();
+      setResult({ kind: 'ok', title: done.vehicle_created ? 'Vehicle created' : 'Vehicle updated', rows, note: done.vehicle_created ? 'It now appears in the vehicle list on Scan New Staff.' : 'It already existed: saved values were kept and empty fields filled.' });
     } catch (err: any) {
-      setError(String(err?.message || err));
+      setResult({ kind: 'error', title: 'Not saved', rows: [['Reason', String(err?.message || err)]], note: 'Your scan and the form are kept. Correct the form and press the button again.' });
     } finally {
       setBusy(false);
     }
@@ -118,7 +122,7 @@ export default function VehicleScanPage() {
             <button type="button" disabled={busy} onClick={() => scan(files, readings.length > 0)} className="rounded-2xl bg-blue-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white disabled:opacity-50">
               {busy ? 'Scanning…' : readings.length > 0 ? 'Rescan' : 'Scan'}
             </button></>}
-            <button type="button" disabled={busy} onClick={() => { startOver(); setSaved(''); }} className="rounded-2xl border border-slate-200 px-5 py-2 text-xs font-black uppercase tracking-widest text-slate-600 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => { startOver(); setResult(null); }} className="rounded-2xl border border-slate-200 px-5 py-2 text-xs font-black uppercase tracking-widest text-slate-600 disabled:opacity-50">
               Clear, start new
             </button>
           </div>
@@ -127,7 +131,6 @@ export default function VehicleScanPage() {
 
       {busy && <p className="text-[11px] font-black uppercase tracking-widest text-blue-600">Working…</p>}
       {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</p>}
-      {saved && <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-800">{saved}</p>}
 
       {readings.length > 0 && (
         <div className="space-y-2">
@@ -167,7 +170,8 @@ export default function VehicleScanPage() {
             {documents.map((d, i) => <li key={`${d.document_type}-${i}`}>{d.document_type}: {d.document_no || '—'} {d.expiry_date ? `· expires ${d.expiry_date}` : ''}</li>)}
           </ul>
         )}
-        {missing && <p className="text-[10px] font-black text-red-600">Plate, make and model are required for a new vehicle</p>}
+        {missing && (!!scanned || !!(form.plate + form.make + form.model).trim()) && <p className="text-[10px] font-black text-red-600">Plate, make and model are required for a new vehicle</p>}
+        <ScanResult result={result} />
         <button type="button" onClick={save} disabled={busy || missing} className="w-full rounded-2xl bg-blue-600 py-4 text-[11px] font-black uppercase tracking-widest text-white disabled:opacity-50">
           {form.vehicle ? 'Update vehicle' : 'Save vehicle'}
         </button>
