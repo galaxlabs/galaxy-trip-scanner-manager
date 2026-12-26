@@ -1,7 +1,7 @@
 import { clearAllScanDrafts } from "./scanDraft";
 // services/frappe.ts
 // ✅ Vite frontend -> calls Vercel proxy (/api/frappe)
-// ✅ No direct calls to tms.galaxylabs.online from browser (avoids CORS)
+// ✅ No direct calls to tmsb.celtcoksa.com from browser (avoids CORS)
 
 import { sanitizePassengerPayload } from "./documentType.js";
 import type { TripInvoice } from "../types";

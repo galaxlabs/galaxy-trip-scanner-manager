@@ -1,4 +1,4 @@
-# Builds the app on GitHub and puts it live on the VPS (tms.celtcoksa.com, tms-app.galaxylabs.online).
+# Builds the app on GitHub and puts it live on the VPS (tms.celtcoksa.com, tms-app.digigalaxy.cloud).
 # Needs repository secrets: VPS_HOST, VPS_SSH_KEY (private key of a deploy-only key for user dg).
 name: Deploy to VPS
 
