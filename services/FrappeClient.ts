@@ -1,6 +1,6 @@
 // services/FrappeClient.ts
 // ✅ Vite/React frontend -> calls Vercel Serverless proxy (/api/frappe)
-// ✅ Fixes CORS because browser no longer calls https://tms.digigalaxy.cloud directly
+// ✅ Fixes CORS because browser no longer calls https://tmsb.celtcoksa.com directly
 // IMPORTANT: You must have api/frappe.js in repo and env vars set on Vercel.
 
 export class FrappeClient {

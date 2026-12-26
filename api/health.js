@@ -11,7 +11,7 @@ export default async function handler(req, res) {
   }
 
   const startedAt = Date.now();
-  const baseUrl = process.env.FRAPPE_BASE_URL || "https://tms.digigalaxy.cloud";
+  const baseUrl = process.env.FRAPPE_BASE_URL || "https://tmsb.celtcoksa.com";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 7000);
 

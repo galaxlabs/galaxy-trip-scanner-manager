@@ -1,7 +1,7 @@
 import dns from "node:dns/promises";
 import tls from "node:tls";
 
-const TARGET_HOST = "tms.digigalaxy.cloud";
+const TARGET_HOST = "tmsb.celtcoksa.com";
 const TARGET_URL = process.env.FRAPPE_BASE_URL || `https://${TARGET_HOST}`;
 const EXPECTED_IP = process.env.FRAPPE_EXPECTED_IP || "168.231.78.48";
 
