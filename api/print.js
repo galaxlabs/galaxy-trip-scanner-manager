@@ -135,7 +135,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const BASE_URL = process.env.FRAPPE_BASE_URL || "https://tms.galaxylabs.online";
+    const BASE_URL = process.env.FRAPPE_BASE_URL || "https://tms.digigalaxy.cloud";
     const API_KEY = process.env.FRAPPE_API_KEY;
     const API_SECRET = process.env.FRAPPE_API_SECRET;
 
