@@ -1,3 +1,5 @@
+import { DRIVER_PRINT, isAdmin, requireSession } from "./_session.js";
+
 // api/print.js
 // Authenticated print proxy for Frappe printview HTML
 
@@ -134,6 +136,9 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  const session = await requireSession(req, res);
+  if (!session) return;
+
   try {
     const BASE_URL = process.env.FRAPPE_BASE_URL || "https://tmsb.celtcoksa.com";
     const API_KEY = process.env.FRAPPE_API_KEY;
@@ -157,6 +162,9 @@ export default async function handler(req, res) {
 
     const normalizedDoctype = String(doctype);
     const normalizedName = String(name);
+    if (!isAdmin(session) && !DRIVER_PRINT.has(normalizedDoctype)) {
+      return res.status(403).json({ error: "You have no permission to print this document" });
+    }
     const normalizedFormat = String(format || doctype);
     const url = new URL(`${BASE_URL}/printview`);
     url.searchParams.set("doctype", normalizedDoctype);

@@ -1,3 +1,4 @@
+import { requireSession } from "./_session.js";
 // api/gemini.js
 // Server-side Gemini (Vertex AI) proxy for the Vite frontend.
 // Keeps Google credentials out of the browser.
@@ -239,6 +240,9 @@ export default async function handler(req, res) {
     withCors(res);
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
+
+  // ai-router has checked the login already when it calls this function itself (no headers)
+  if (req.headers && !(await requireSession(req, res))) return;
 
   try {
     let body = req.body;

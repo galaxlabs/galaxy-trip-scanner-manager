@@ -153,6 +153,8 @@ export class FrappeClient {
   }
 
   static async logout() {
+    // Ends the login that links and prints carry; offline there is nothing to end
+    await fetch("/api/frappe?method=portal_logout", { method: "POST" }).catch(() => {});
     FrappeClient.clearStoredSession(true);
   }
 

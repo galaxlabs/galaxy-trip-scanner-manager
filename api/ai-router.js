@@ -1,3 +1,4 @@
+import { requireSession } from "./_session.js";
 // api/ai-router.js
 // Routes AI extraction requests to the configured provider.
 // Set AI_PROVIDER env var to "gemini" (default), "openai", or "auto".
@@ -41,6 +42,8 @@ export default async function handler(req, res) {
     withCors(res);
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
+
+  if (!(await requireSession(req, res))) return;
 
   try {
     let body = req.body;

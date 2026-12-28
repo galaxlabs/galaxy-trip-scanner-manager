@@ -1,6 +1,8 @@
 // api/file.js
 // Authenticated file proxy for Frappe /files and /private/files assets
 
+import { requireSession } from "./_session.js";
+
 function isAllowedPath(pathname) {
   return pathname.startsWith("/files/") || pathname.startsWith("/private/files/");
 }
@@ -19,6 +21,8 @@ export default async function handler(req, res) {
   if ((req.method || "GET").toUpperCase() !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
   }
+
+  if (!(await requireSession(req, res))) return;
 
   try {
     const BASE_URL = process.env.FRAPPE_BASE_URL || "https://tmsb.celtcoksa.com";
@@ -51,7 +55,12 @@ export default async function handler(req, res) {
       if (!isAllowedPath(normalized)) {
         return res.status(400).json({ error: "Invalid file path" });
       }
-      target = new URL(normalized, BASE_URL).toString();
+      // Checked again as an address: "/files/../" or "//host" would lead somewhere else
+      const resolved = new URL(normalized, BASE_URL);
+      if (resolved.origin !== new URL(BASE_URL).origin || !isAllowedPath(resolved.pathname)) {
+        return res.status(400).json({ error: "Invalid file path" });
+      }
+      target = resolved.toString();
     } else {
       return res.status(400).json({ error: "Missing file path or url param" });
     }
@@ -68,16 +77,10 @@ export default async function handler(req, res) {
 
     const bytes = Buffer.from(await upstream.arrayBuffer());
 
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "GET,OPTIONS");
-    res.setHeader(
-      "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, X-Frappe-Authorization, X-Requested-With"
-    );
     res.status(upstream.status);
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/octet-stream");
     const cacheControl = upstream.headers.get("cache-control");
-    if (cacheControl) res.setHeader("Cache-Control", cacheControl);
+    res.setHeader("Cache-Control", cacheControl && /private|no-store/.test(cacheControl) ? cacheControl : "private, max-age=300");
     return res.send(bytes);
   } catch (e) {
     return res.status(500).json({

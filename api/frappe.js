@@ -1,3 +1,5 @@
+import { forgetSession, isAdmin, PORTAL_METHODS, refusal, rememberSession, verifyToken } from "./_session.js";
+
 export default async function handler(req, res) {
   if (req.method === "OPTIONS") {
     res.setHeader("Access-Control-Allow-Origin", "*");
@@ -11,9 +13,25 @@ export default async function handler(req, res) {
     const API_KEY = process.env.FRAPPE_API_KEY;
     const API_SECRET = process.env.FRAPPE_API_SECRET;
 
-    const { method, ...query } = req.query || {};
+    const { method: rawMethod, ...rawQuery } = req.query || {};
+    const method = Array.isArray(rawMethod) ? rawMethod[0] : rawMethod;
     if (!method) {
       return res.status(400).json({ error: "Missing 'method' query param" });
+    }
+    const methodUpper = (req.method || "GET").toUpperCase();
+    if (methodUpper !== "GET" && methodUpper !== "POST") {
+      return res.status(405).json({ error: "Method not allowed" });
+    }
+    if (method === "portal_logout") {
+      forgetSession(req, res);
+      return res.status(200).json({ message: "ok" });
+    }
+    if (!PORTAL_METHODS.has(method)) {
+      return res.status(403).json({ error: "This method is not available in the portal" });
+    }
+    const query = {};
+    for (const [key, value] of Object.entries(rawQuery)) {
+      if (value !== undefined && value !== null) query[key] = String(Array.isArray(value) ? value[0] : value);
     }
 
     const publicMethods = new Set([
@@ -46,105 +64,81 @@ export default async function handler(req, res) {
       headers["X-Frappe-Authorization"] = token;
     }
 
-    // Parse body if present
-    let body;
-    let parsedBody = null;
-
-    const methodUpper = (req.method || "GET").toUpperCase();
-    if (methodUpper !== "GET" && methodUpper !== "HEAD") {
-      if (req.body !== undefined && req.body !== null && req.body !== "") {
-        body = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+    // GET sends its arguments in the address, POST in a JSON body; never both
+    let args = query;
+    if (methodUpper === "POST") {
+      args = req.body ?? {};
+      if (typeof args === "string") {
         try {
-          parsedBody = JSON.parse(body);
-        } catch {}
-      } else {
-        parsedBody = {};
-        body = "{}";
+          args = JSON.parse(args || "{}");
+        } catch {
+          args = null;
+        }
       }
+      if (!args || typeof args !== "object" || Array.isArray(args)) {
+        return res.status(400).json({ error: "Invalid JSON body" });
+      }
+      args = { ...args };
     }
 
     let verifiedSession = null;
     if (!publicMethods.has(method)) {
-      const portalToken =
-        req.headers["x-portal-token"] ||
-        query.portal_token ||
-        parsedBody?.portal_token;
-
+      const portalToken = req.headers["x-portal-token"] || query.portal_token || args.portal_token;
       if (!portalToken) {
         return res.status(401).json({ error: "Portal login required" });
       }
 
-      const validateRes = await fetch(`${BASE_URL}/api/method/tms.api.auth.validate_portal_session`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ portal_token: portalToken }),
-      });
-      const validateText = await validateRes.text();
-      let validatePayload = null;
-      try { validatePayload = validateText ? JSON.parse(validateText) : null; } catch {}
-      if (!validateRes.ok || !validatePayload?.message?.user) {
-        return res.status(401).json({ error: "Invalid portal session", details: validatePayload || validateText });
+      verifiedSession = await verifyToken(portalToken, method === "tms.api.auth.validate_portal_session");
+      if (!verifiedSession) {
+        return res.status(401).json({ error: "Invalid portal session" });
       }
-
-      verifiedSession = validatePayload.message;
+      rememberSession(req, res, portalToken);
       if (method === "tms.api.auth.validate_portal_session") {
         res.setHeader("Access-Control-Allow-Origin", "*");
-        res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Frappe-Authorization, X-Requested-With, X-Portal-Token");
         return res.status(200).json({ message: verifiedSession });
       }
       const payment = verifiedSession.subscription?.payment;
-      const roles = Array.isArray(verifiedSession.roles) ? verifiedSession.roles : [];
-      const isAdmin = verifiedSession.user === "Administrator" || roles.includes("Administrator") || roles.includes("System Manager");
-      if (!isAdmin && payment?.blocked && !blockedAccountAllowedMethods.has(method)) {
+      if (!isAdmin(verifiedSession) && payment?.blocked && !blockedAccountAllowedMethods.has(method)) {
         return res.status(402).json({
           error: "Account suspended",
           payment,
         });
       }
-      if (parsedBody && typeof parsedBody === "object") {
-        delete parsedBody._api_key;
-        delete parsedBody._api_secret;
-        if (
-          method !== "tms.api.auth.get_user_filtered_list" &&
-          !method.startsWith("tms.api.trip_management.") &&
-          !method.startsWith("tms.api.subscription.")
-        ) {
-          delete parsedBody.portal_token;
-        }
-        if (method === "tms.api.auth.get_user_filtered_list" || method.startsWith("tms.api.trip_management.")) {
-          parsedBody.current_user_email = verifiedSession.user;
-        }
-        if (
-          method === "tms.api.admin_report.driver_summary" ||
-          method.startsWith("tms.api.staff_onboarding.") ||
-          method.startsWith("tms.api.driver_expense.") ||
-          method.startsWith("tms.api.expense_admin.")
-        ) {
-          parsedBody.current_user_email = verifiedSession.user;
-        }
-        if (method.startsWith("tms.api.subscription.")) {
-          parsedBody.portal_token = portalToken;
-        }
-        body = JSON.stringify(parsedBody);
+      const reason = refusal(verifiedSession, method, args);
+      if (reason) {
+        return res.status(403).json({ error: reason });
       }
-      delete query.portal_token;
+
+      // The person is always the one of the verified token, never the one named in the request
+      for (const key of ["_api_key", "_api_secret", "portal_token", "current_user_email", "cmd"]) delete args[key];
+      if (method.startsWith("tms.api.")) {
+        if (method !== "tms.api.auth.get_current_user" && !method.startsWith("tms.api.subscription.")) {
+          args.current_user_email = verifiedSession.user;
+        }
+        if (/^tms\.api\.(subscription|trip_management|auth\.get_user_filtered_list)/.test(method)) {
+          args.portal_token = portalToken;
+        }
+      }
     }
 
     const url = new URL(`${BASE_URL}/api/method/${method}`);
-    Object.entries(query).forEach(([k, v]) => {
-      if (v === undefined || v === null) return;
-      if (Array.isArray(v)) url.searchParams.set(k, String(v[0]));
-      else url.searchParams.set(k, String(v));
-    });
+    if (methodUpper === "GET") {
+      for (const [key, value] of Object.entries(args)) url.searchParams.set(key, value);
+    }
 
     const frappeRes = await fetch(url.toString(), {
       method: methodUpper,
       headers,
-      body,
+      body: methodUpper === "POST" ? JSON.stringify(args) : undefined,
     });
 
     const text = await frappeRes.text();
+    if (method === "tms.api.auth.portal_login" && frappeRes.ok) {
+      try {
+        const token = JSON.parse(text)?.message?.token;
+        if (token) rememberSession(req, res, token);
+      } catch {}
+    }
 
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
