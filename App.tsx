@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Trip, Language, User, VehicleInspectionLog } from './types';
 import { AuthProvider, useAuth } from './components/AuthContext';
 import Login from './components/Login';
+import ResetPassword from './components/ResetPassword';
 import Dashboard from './components/Dashboard';
 import TripForm from './components/TripForm';
 import TripInvoiceList from './components/TripInvoiceList';
@@ -201,6 +202,10 @@ function AppContent() {
     setSelectedInspection(null);
     syncPath(activeModule);
   };
+
+  if (window.location.pathname === '/reset-password') {
+    return <ResetPassword lang={lang} onLangChange={handleLangChange} />;
+  }
 
   if (loading) {
     return (

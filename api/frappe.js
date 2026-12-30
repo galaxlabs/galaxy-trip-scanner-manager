@@ -1,4 +1,4 @@
-import { forgetSession, isAdmin, PORTAL_METHODS, refusal, rememberSession, verifyToken } from "./_session.js";
+import { forgetSession, isAdmin, PASSWORD_METHODS, PORTAL_METHODS, refusal, rememberSession, verifyToken } from "./_session.js";
 
 export default async function handler(req, res) {
   if (req.method === "OPTIONS") {
@@ -36,6 +36,7 @@ export default async function handler(req, res) {
 
     const publicMethods = new Set([
       "tms.api.auth.portal_login",
+      ...PASSWORD_METHODS.keys(),
     ]);
     const blockedAccountAllowedMethods = new Set([
       "tms.api.auth.validate_portal_session",
@@ -79,6 +80,15 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "Invalid JSON body" });
       }
       args = { ...args };
+    }
+
+    if (PASSWORD_METHODS.has(method)) {
+      if (methodUpper !== "POST") return res.status(405).json({ error: "Method not allowed" }); // a number or a password never goes in an address
+      const allowed = {};
+      for (const key of PASSWORD_METHODS.get(method)) if (args[key] !== undefined) allowed[key] = String(args[key]).slice(0, 200);
+      // The last address is the one our own web server wrote
+      const address = String(req.headers["x-forwarded-for"] || "").split(",").pop().trim();
+      args = { ...allowed, client_ip: address || "unknown" };
     }
 
     let verifiedSession = null;

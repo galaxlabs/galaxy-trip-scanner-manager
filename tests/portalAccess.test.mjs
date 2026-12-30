@@ -111,3 +111,12 @@ test("a suspended account is stopped and may still pay", async () => {
   assert.equal((await post("tms.api.subscription.get_payment_status", {}, "unpaid.sig")).code, 200);
   assert.equal(calls[0].body.portal_token, "unpaid.sig");
 });
+
+test("the forgotten password works without a login, only by POST and only with its own arguments", async () => {
+  const query = { method: "tms.api.portal_password.send_link" };
+  const body = { mobile: "0512345678", lang: "ur", client_ip: "1.1.1.1", cmd: "x", user: "Administrator" };
+  assert.equal((await call("frappe", { method: "POST", query, body, headers: { "x-forwarded-for": "9.9.9.9, 5.5.5.5" } })).code, 200);
+  assert.deepEqual(calls[0].body, { mobile: "0512345678", lang: "ur", client_ip: "5.5.5.5" });
+  assert.equal((await call("frappe", { query: { ...query, mobile: "0512345678" } })).code, 405);
+  assert.equal(calls.length, 0);
+});

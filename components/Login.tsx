@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { FrappeClient } from '../services/frappe';
 import { Language } from '../types';
 import { translations } from '../translations';
+import ForgotPassword from './ForgotPassword';
+import { passwordTexts } from '../services/portalPassword';
 import { getCachedCurrentUser } from '../services/offlineQueue';
 
 interface LoginProps {
@@ -17,6 +19,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, lang, onLangChange }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [hasOfflineProfile, setHasOfflineProfile] = useState(false);
   
   const t = translations[lang];
@@ -98,7 +101,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, lang, onLangChange }) => {
           </div>
         )}
         
-        <form onSubmit={handleSignIn} className="surface-panel p-8 rounded-[2.5rem] space-y-6">
+        {forgot ? <ForgotPassword lang={lang} onBack={() => { setForgot(false); setError(''); }} /> : <form onSubmit={handleSignIn} className="surface-panel p-8 rounded-[2.5rem] space-y-6">
           <div className="space-y-4">
             <div className="relative">
               <div className={`absolute top-1/2 -translate-y-1/2 ${isRtl ? 'right-4' : 'left-4'} text-slate-400`}>
@@ -155,6 +158,9 @@ const Login: React.FC<LoginProps> = ({ onLogin, lang, onLangChange }) => {
               </>
             )}
           </button>
+          <button type="button" onClick={() => { setForgot(true); setError(''); }} className="w-full text-sm font-bold text-[var(--ink-soft)] underline underline-offset-4">
+            {passwordTexts[lang].forgot}
+          </button>
           {hasOfflineProfile && (
             <button
               type="button"
@@ -165,7 +171,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, lang, onLangChange }) => {
               Continue Offline with Saved Profile
             </button>
           )}
-        </form>
+        </form>}
       </div>
     </div>
   );

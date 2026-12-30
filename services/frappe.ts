@@ -40,7 +40,7 @@ export class FrappeClient {
 
   const portalToken = localStorage.getItem("frappe_portal_token") || "";
   const mergedParams = { ...(params || {}) };
-  if (portalToken && method !== "tms.api.auth.portal_login") {
+  if (portalToken && method !== "tms.api.auth.portal_login" && !method.startsWith("tms.api.portal_password.")) {
     mergedParams.portal_token = portalToken;
   }
 
@@ -150,6 +150,17 @@ export class FrappeClient {
     await cacheCurrentUser(profile).catch(() => {});
     void this.primeOfflineCache();
     return profile;
+  }
+
+  /** "Forgot password": works without a login. */
+  static async password(action: "check_mobile" | "send_link" | "check_link" | "set_password", args: Record<string, string>): Promise<{ status: string; name?: string }> {
+    const response = await fetch(`/api/frappe?method=tms.api.portal_password.${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(args),
+    });
+    if (!response.ok) throw new Error("failed");
+    return (await response.json()).message;
   }
 
   static async logout() {

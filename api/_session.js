@@ -22,6 +22,10 @@ export const PORTAL_METHODS = new Set([
   "tms.api.driver_expense.submit_expense",
   "tms.api.expense_admin.list_expenses",
   "tms.api.expense_admin.set_expense_status",
+  "tms.api.portal_password.check_link",
+  "tms.api.portal_password.check_mobile",
+  "tms.api.portal_password.send_link",
+  "tms.api.portal_password.set_password",
   "tms.api.staff_onboarding.create_staff_from_scan",
   "tms.api.staff_onboarding.create_vehicle_from_scan",
   "tms.api.staff_onboarding.scan_documents",
@@ -54,6 +58,14 @@ export function isAdmin(session) {
   const roles = Array.isArray(session?.roles) ? session.roles : [];
   return session?.user === "Administrator" || roles.includes("Administrator") || roles.includes("System Manager");
 }
+
+/** "Forgot password" works before the login: the arguments each method may get. Everything else is dropped. */
+export const PASSWORD_METHODS = new Map([
+  ["tms.api.portal_password.check_mobile", ["mobile"]],
+  ["tms.api.portal_password.send_link", ["mobile", "lang"]],
+  ["tms.api.portal_password.check_link", ["key"]],
+  ["tms.api.portal_password.set_password", ["key", "new_password"]],
+]);
 
 /** Reason why this person may not call the method with these arguments, or null. */
 export function refusal(session, method, args) {
